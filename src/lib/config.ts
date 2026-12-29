@@ -10,6 +10,7 @@ export const MODELS = {
   poseLite: MP + '/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
   selfie: MP + '/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
   poseLm: 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose_landmark_full.tflite',
+  face: 'https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/face_detection_short_range.tflite',
   ormbg: 'onnx-community/ormbg-ONNX',
   birefnet: 'onnx-community/BiRefNet_lite-ONNX',
 }

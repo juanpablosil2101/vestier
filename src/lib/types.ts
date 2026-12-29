@@ -33,10 +33,18 @@ export interface Item {
 }
 export type P2 = [number, number]
 export interface Pose { pts: { x: number; y: number; v: number }[] } // 33 puntos normalizados (MediaPipe)
-export interface Photo { id: string; name: string; w: number; h: number; pose: Pose; demo?: boolean; url?: string; maskUrl?: string; driveId?: string; updatedAt: number; dirty?: boolean }
+export interface Photo { id: string; name: string; w: number; h: number; pose: Pose; demo?: boolean; url?: string; maskUrl?: string; face?: FaceInfo; avatar?: 'silueta' | 'ia'; newBlob?: boolean; driveId?: string; updatedAt: number; dirty?: boolean }
 export interface Adj { dx: number; dy: number; s: number; sy: number; r: number }
 export const ADJ0: Adj = { dx: 0, dy: 0, s: 1, sy: 1, r: 0 }
 export interface Look { id: string; name: string; items: string[]; photoId?: string; occasion?: string; driveId?: string; updatedAt: number; dirty?: boolean; render?: boolean }
 export type Under = 'calido' | 'neutro' | 'frio'
 export interface Tone { hex: string; L: number; a: number; b: number; ita: number; group: string; monk: number; under: Under; hair?: string; contrast: 'bajo' | 'medio' | 'alto'; manual?: boolean }
 export interface Profile { tone?: Tone; heightCm?: number; avoid: string[]; metal?: 'dorado' | 'plateado' | 'ambos'; fit?: 'ajustado' | 'regular' | 'amplio'; at?: Record<string, number>; updatedAt: number }
+
+/** Lectura del rostro que viaja con la foto (también en Drive). Coordenadas de 0 a 1. */
+export interface FaceInfo {
+  v: 1; imagen: { ancho: number; alto: number }; marco: { x: number; y: number; ancho: number; alto: number }
+  puntos: { ojos: [P2, P2]; nariz: P2; boca: P2; orejas: [P2, P2] }; giro: number
+  piel: Tone & { tono: string }; pelo: { hex?: string; largo: string }; calidad: { puntaje: number; confianza: number; avisos: string[] }
+  relleno?: number; silueta: 'a' | 'b'; contextura: number; ia?: { rostro: string; pelo: string; barba: string; gafas: string }
+}

@@ -73,8 +73,8 @@ async function upload(meta: object, blob: Blob | null, id?: string): Promise<str
   return (await (await api(`https://www.googleapis.com/upload/drive/v3/files${id ? '/' + id : ''}?uploadType=multipart&fields=id`, { method: id ? 'PATCH' : 'POST', body: f })).json()).id
 }
 export const download = async (id: string) => (await api(`files/${id}?alt=media`)).blob()
-type Rec = { id: string; name: string; updatedAt: number; dirty?: boolean; driveId?: string }
-const clean = (x: Rec) => { const { dirty, driveId, ...r } = x; void dirty; void driveId; return r }
+type Rec = { id: string; name: string; updatedAt: number; dirty?: boolean; driveId?: string; newBlob?: boolean }
+const clean = (x: Rec) => { const { dirty, driveId, newBlob, ...r } = x; void dirty; void driveId; void newBlob; return r }
 const ext = (b: Blob) => b.type.includes('png') ? '.png' : b.type.includes('webp') ? '.webp' : b.type.includes('json') ? '.json' : '.jpg'
 
 let busy = false, again = false
@@ -107,7 +107,7 @@ export async function sync(): Promise<void> {
         if (loc && loc.updatedAt >= r.updatedAt) { if (!loc.driveId) mod(k, l => l.map(x => x.id === r.id ? { ...x, driveId: f.id } : x)); return }
         const b = f.mimeType.startsWith('image/') ? await on(download(f.id)) : null, now = L(k).find(x => x.id === r.id)
         if (dead(r.id) || now?.updatedAt !== loc?.updatedAt) return                                     // cambió aquí mientras bajaba: gana lo local
-        if (b) { await putBlob(r.id, b, db); ok() }
+        if (b) { await putBlob(r.id, b, db); ok(); if (k === 'photos') await delBlob(r.id + ':mask') } // la máscara se recalcula con la foto nueva
         const n = { ...r, driveId: f.id }; mod(k, l => l.some(x => x.id === r.id) ? l.map(x => x.id === r.id ? n : x) : [...l, n].sort((a, b) => b.updatedAt - a.updatedAt))
       })
       const lost: string[] = []
@@ -122,9 +122,9 @@ export async function sync(): Promise<void> {
       for (const x of L(k).filter(x => (x.dirty || !x.driveId) && !hold.has(x.id))) await each(async () => { // subir lo pendiente
         const blob = await getBlob(x.id, db), rid = byId.get(x.id)?.id ?? x.driveId; ok(); if (!blob && !rid && k !== 'looks') throw new Error('sin imagen local: ' + x.name)
         const meta: Record<string, unknown> = { name: x.name.replace(/[/\\]/g, '-') + (blob ? ext(blob) : '.json'), description: JSON.stringify({ v: 1, d: clean(x) }) }; if (!rid) meta.parents = [d[k]]
-        const id = await on(upload(meta, rid ? null : blob ?? new Blob([JSON.stringify(clean(x))], { type: 'application/json' }), rid))
+        const id = await on(upload(meta, rid && !x.newBlob ? null : blob ?? new Blob([JSON.stringify(clean(x))], { type: 'application/json' }), rid))
         if (!L(k).some(y => y.id === x.id)) { patch(s => ({ tombs: s.tombs.map(t => t.id === x.id ? { ...t, driveId: id } : t) })); again = true; return } // se borró mientras subía
-        mod(k, l => l.map(y => y.id === x.id ? { ...y, driveId: id, dirty: y.updatedAt !== x.updatedAt } : y))
+        mod(k, l => l.map(y => y.id === x.id ? { ...y, driveId: id, dirty: y.updatedAt !== x.updatedAt, newBlob: y.updatedAt !== x.updatedAt ? y.newBlob : undefined } : y))
       })
     }
     patch(s => s.photoId.startsWith('demo-') && s.photos.length && !s.demoPhoto ? { photoId: s.photos[0].id } : {}) // dispositivo nuevo: abre con la foto propia

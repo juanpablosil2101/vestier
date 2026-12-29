@@ -36,3 +36,21 @@ export async function liteSegment(src: HTMLCanvasElement): Promise<{ w: number; 
   for (let i = 0; i < n * n; i++) { let m = -1e9, t = 0; for (let k = 0; k < 6; k++) m = Math.max(m, o.d[i * 6 + k]); for (let k = 0; k < 6; k++) t += a[k][i] = Math.exp(o.d[i * 6 + k] - m); for (let k = 0; k < 6; k++) a[k][i] /= t }
   return { w: n, h: n, a }
 }
+/** Rostro: cuadro y seis puntos (ojos, nariz, boca, orejas). Funciona de cerca, donde el modelo de postura no ve un cuerpo. */
+export interface FaceBox { score: number; x: number; y: number; w: number; h: number; k: [number, number][] }
+const ANCH = (() => { const a: [number, number][] = []; for (const [n, m] of [[16, 2], [8, 6]]) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let q = 0; q < m; q++) a.push([(x + .5) / n, (y + .5) / n]); return a })()
+export async function liteFace(src: HTMLCanvasElement): Promise<FaceBox | null> {
+  const M = Math.max(src.width, src.height); let best: FaceBox | null = null
+  for (const k of [1.05, 1.5, 2.2]) { // con margen alrededor: una selfie muy cercana llena el cuadro y el modelo la pierde
+    const R = { x: src.width / 2, y: src.height / 2, s: M * k, r: 0 }, o = await infer(MODELS.face, crop(src, R, 128), 128, v => v / 127.5 - 1), b = o.find(t => t.d.length === 896 * 16)!.d, c = o.find(t => t.d.length === 896)!.d
+    let t = 0; for (let i = 1; i < 896; i++) if (c[i] > c[t]) t = i
+    // promedio ponderado de los cuadros que coinciden: puntos más estables que con uno solo
+    const v = new Float32Array(16); let W = 0; const at = (i: number, j: number) => b[i * 16 + j] / 128 + (j < 2 || j > 3 ? ANCH[i][j % 2] : 0)
+    for (let i = 0; i < 896; i++) { const s = sig(c[i]); if (s < .4 || Math.hypot(at(i, 0) - at(t, 0), at(i, 1) - at(t, 1)) > at(t, 2) * .35) continue; W += s; for (let j = 0; j < 16; j++) v[j] += at(i, j) * s }
+    const score = sig(c[t]); if (!W || score < .5) continue
+    const X = (u: number) => R.x + (u / W - .5) * R.s, Y = (u: number) => R.y + (u / W - .5) * R.s, w = v[2] / W * R.s, h = v[3] / W * R.s
+    if (!best || score > best.score + .04) best = { score, x: X(v[0]) - w / 2, y: Y(v[1]) - h / 2, w, h, k: Array.from({ length: 6 }, (_, i) => [X(v[4 + i * 2]), Y(v[5 + i * 2])]) }
+    if (best.score > .9) break
+  }
+  return best
+}

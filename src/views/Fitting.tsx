@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
-import { Camera, Download, Heart, ImagePlus, RotateCcw, Shuffle, Sparkles, User, Video, X } from 'lucide-react'
+import { Camera, Download, Heart, ImagePlus, LayoutGrid, RotateCcw, Shuffle, Sparkles, User, Video, X } from 'lucide-react'
 import { ADJ0, CATS, type Cat, type Item } from '../lib/types'
 import { allItems, currentPhoto, findItem, getState, putBlob, saveItem, saveLook, uid, useStore } from '../lib/store'
 import { toggle, wearAll, wornItems } from '../lib/wear'
@@ -10,10 +10,13 @@ import { flatter } from '../lib/color'
 import { body, pxPerCm } from '../lib/fit'
 import { Stage, setAdj, type StageApi } from '../ui/Stage'
 import { Rail } from '../ui/Rail'
-import { PhotoSheet } from '../ui/AddPhoto'
+import { Rack } from '../ui/Rack'
+import { People, PhotoSheet } from '../ui/AddPhoto'
+import type { Open } from '../ui/Detail'
 import { Realistic, saveImg } from '../ui/Realistic'
 import { Chips, Pic, fail, toast } from '../ui/bits'
-export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item) => void }) {
+export function Fitting({ onAdd, onEdit, onOpen }: { onAdd: () => void; onEdit: (i: Item) => void; onOpen: (o: Open) => void }) {
+  const [grid, setGrid] = useState(() => { try { return localStorage.getItem('vestier_vista') === 'lista' } catch { return false } }), view = (v: boolean) => { setGrid(v); try { localStorage.setItem('vestier_vista', v ? 'lista' : '3d') } catch { } }
   const s = useStore(x => x), st = useRef<StageApi>(null), [sel, setSel] = useState<string | null>(null), [cat, setCat] = useState<Cat | 'todo'>('todo'), [photo, setPhoto] = useState(false), [real, setReal] = useState(false), [live, setLive] = useState(false), [res, setRes] = useState<{ b: Blob; u: string } | null>(null)
   const items = allItems(s), worn = wornItems(s), ph = currentPhoto(s), cur = worn.find(i => i.id === sel) ?? null, adj = cur && s.adj[ph.id + ':' + cur.id] || ADJ0
   const cats = useMemo(() => [{ id: 'todo' as const, label: 'Todo' }, ...CATS.filter(c => items.some(i => i.cat === c.id)).map(c => ({ id: c.id, label: c.plural }))], [items])
@@ -38,6 +41,7 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
     <section className="stage-col">
       <div className="frame">
         <Stage ref={st} sel={sel} onSel={setSel} live={live} onLiveError={() => setLive(false)} />
+        {!live && <People onAdd={() => setPhoto(true)} />}
         {res && <div className="real"><img src={res.u} alt="Foto generada con IA de tu look" /><span className="tag">Generada con IA</span><button className="ib" aria-label="Volver al espejo" onClick={() => setRes(null)}><X size={20} /></button></div>}
         <div className="tools glass">
           <button onClick={() => setPhoto(true)}><User size={20} /><span>Mi foto</span></button>
@@ -50,7 +54,13 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
       <button className="btn main wide" onClick={() => { setLive(false); setReal(true) }}><Sparkles size={18} />Verlo como foto real</button>
     </section>
     <section className="side">
-      {ph.demo && !live && <button className="callout glass" onClick={() => setPhoto(true)}><ImagePlus size={22} /><span><b>Este es un modelo de muestra.</b> Sube tu foto de cuerpo entero para verte tú.</span></button>}
+      {ph.demo && !live && <button className="callout glass" onClick={() => setPhoto(true)}><ImagePlus size={22} /><span><b>Este es un modelo de muestra.</b> Sube una selfie o una foto de cuerpo entero para verte tú.</span></button>}
+      <div className="block closet glass">
+        <div className="head"><h2>Tu perchero</h2><div className="row"><button className="btn sm" aria-pressed={grid} onClick={() => view(!grid)}><LayoutGrid size={16} />{grid ? 'Ver en 3D' : 'Ver todo'}</button><button className="btn sm" onClick={onAdd}><Camera size={16} />Agregar mi ropa</button></div></div>
+        <Chips label="Filtrar prendas" value={cat} options={cats} onPick={setCat} />
+        {grid ? <Rail items={show} worn={s.worn} onPick={i => { setRes(null); toggle(i); if (sel === i.id) setSel(null) }} onMore={onEdit} /> : <Rack items={show} worn={s.worn} onPick={i => { setRes(null); toggle(i); if (sel === i.id) setSel(null) }} onOpen={(i, from) => onOpen({ id: i.id, list: show, from })} />}
+      </div>
+      <div className="duo">
       {score && !cur && !live && <div className="block score glass" role="group" aria-label="Lectura del look">
         <div className="big"><b>{score.score}</b><span>de 100<br />Encaje del look</span></div>
         <dl className="three"><div><dt>Ideal para</dt><dd>{score.occasion}</dd></div><div><dt>Clima</dt><dd>{score.from === score.to ? score.from : `${score.from} a ${score.to}`} °C</dd></div><div><dt>Color</dt><dd>{score.color} de 100</dd></div></dl>
@@ -71,10 +81,6 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
           {tip != null && face && <p className="hint">{tip > .68 ? `El ${face.colors[0].name} cerca del rostro va muy bien con tu piel.` : tip < .42 ? `El ${face.colors[0].name} te apaga un poco. Prueba uno de tus colores.` : `El ${face.colors[0].name} es una opción segura para tu tono.`}</p>}
         </> : <p>Toca una prenda del perchero para probártela.</p>}
       </div>
-      <div className="block closet glass">
-        <div className="head"><h2>Tu perchero</h2><button className="btn sm" onClick={onAdd}><Camera size={18} />Agregar mi ropa</button></div>
-        <Chips label="Filtrar prendas" value={cat} options={cats} onPick={setCat} />
-        <Rail items={show} worn={s.worn} onPick={i => { setRes(null); toggle(i); if (sel === i.id) setSel(null) }} onMore={onEdit} />
       </div>
     </section>
     {photo && <PhotoSheet onClose={() => setPhoto(false)} />}

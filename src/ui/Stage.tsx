@@ -42,17 +42,18 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
     return () => { gsap.ticker.remove(tick); E.current.forEach(e => gsap.killTweensOf(e.layer)); E.current.clear() }
   }, [])
   useEffect(() => { // foto
-    const m = M.current; if (!m || live) return; let on = true; setBusy(true)
+    const m = M.current; if (!m || live) return; let on = true; setBusy(true); const swap = !!m.photo
     ;(async () => {
+      if (swap) await cur.current?.close(); if (!on) return
       const im = await loadImg(await urlOf(photo)), c = resize(im, 1500); if (!on) return
       src.current = c; m.size(c.width, c.height); setRatio(c.width / c.height)
       m.free(m.photo); m.photo = m.tex(c); m.hasMask = false
-      const b = B.current = body(photo.pose, c.width, c.height); m.bodyZones(b); E.current.forEach(place); dirty.current = true; setBusy(false)
+      const b = B.current = body(photo.pose, c.width, c.height); m.bodyZones(b); E.current.forEach(place); dirty.current = true; setBusy(false); if (swap) cur.current?.open()
       const mb = photo.maskUrl ? photo.maskUrl : await getBlob(photo.id + ':mask').then(x => x && URL.createObjectURL(x))
       let mask: HTMLImageElement | HTMLCanvasElement | undefined = mb ? await loadImg(mb) : undefined
       if (!mask) { const v = await import('../lib/vision'); const k = await v.bodyMask(c, photo.pose); mask = k; putBlob(photo.id + ':mask', await toBlob(k, 'image/png')) }
       if (!on) return; m.free(m.mask); m.mask = m.tex(mask); m.hasMask = true; dirty.current = true
-    })().catch(e => { if (on) { setBusy(false); if (!m.photo) fail(e); else console.warn(e) } })
+    })().catch(e => { if (on) { setBusy(false); if (swap) cur.current?.open(); fail(e) } })
     return () => { on = false }
   }, [photo.id, photo.updatedAt, live])
   useEffect(() => { // ponerse y quitarse prendas

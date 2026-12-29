@@ -1,7 +1,7 @@
 import { GEMINI_IMAGE, GEMINI_TEXT } from './config'
 import { secret } from './store'
 import { b64 } from './img'
-import { CATS, type Cat, type Item, type Profile } from './types'
+import { CATS, type Cat, type FaceInfo, type Item, type Profile } from './types'
 /** Gemini con la clave de cada persona. La clave queda solo en su dispositivo. */
 const URL_ = 'https://generativelanguage.googleapis.com/v1beta/'
 export const hasKey = () => !!secret.get('gkey')
@@ -39,9 +39,10 @@ export async function stylist(ask: string, items: Item[], p: Profile, temp?: num
   const ok = new Set(items.map(i => i.id)); r.outfits = r.outfits.map(o => ({ ...o, ids: o.ids.filter(i => ok.has(i)) })).filter(o => o.ids.length); return r
 }
 export const tryOnPrompt = (items: Item[]) => `Fotografía realista de prueba de ropa. La primera imagen es la persona. Las demás imágenes son prendas reales: ${items.map((i, n) => `(${n + 2}) ${i.name}`).join(', ')}. Viste a la persona con TODAS esas prendas a la vez, reemplazando la ropa que lleva, en el orden de capas correcto, con caída, pliegues, talla y sombras naturales. Conserva exactamente el color, estampado, textura y detalles de cada prenda. Cambia solo la ropa y los accesorios: mantén intactos rostro, facciones, tono de piel, pelo, proporciones del cuerpo, pose, fondo, encuadre e iluminación original. Cuerpo entero, sin texto ni marcas de agua añadidas.`
-export async function realTryOn(person: Blob, garments: { item: Item; blob: Blob }[]): Promise<Blob> {
-  const input: object[] = [{ type: 'text', text: tryOnPrompt(garments.map(g => g.item)) }]
-  for (const b of [person, ...garments.map(g => g.blob)]) input.push({ type: 'image', mime_type: b.type, data: await b64(b) })
+export const realTryOn = (person: Blob, garments: { item: Item; blob: Blob }[]) => picture(tryOnPrompt(garments.map(g => g.item)), [person, ...garments.map(g => g.blob)])
+/** Imagen nueva a partir de un texto y fotos de referencia. Necesita saldo en la clave. */
+export async function picture(text: string, refs: Blob[]): Promise<Blob> {
+  const input: object[] = [{ type: 'text', text }]; for (const b of refs) input.push({ type: 'image', mime_type: b.type, data: await b64(b) })
   let last: Error = new Error('Gemini no devolvió imagen.')
   for (const model of GEMINI_IMAGE) try {
     const j = await call('interactions', { model, input, store: false, response_format: { type: 'image', aspect_ratio: '3:4', image_size: '1K' } }, 150000)
@@ -57,3 +58,7 @@ function find(o: any): { data: string; mime: string } | null {
   for (const v of Array.isArray(o) ? [...o].reverse() : Object.values(o)) { const r = find(v); if (r) return r }
   return null
 }
+/** Describe rasgos visibles y neutros del peinado y el rostro para conservarlos al mejorar el avatar. */
+export const describeFace = (face: Blob) => b64(face).then(data => json<NonNullable<FaceInfo['ia']>>([{ inlineData: { mimeType: face.type, data } }, { text: 'Describe en español, en pocas palabras, solo lo visible para conservarlo en un retrato: rostro (forma general), pelo (corte, largo, textura, color), barba (o "sin barba"), gafas (o "sin gafas"). No identifiques a la persona ni infieras origen, edad, salud ni ningún dato personal.' }],
+  { type: 'OBJECT', properties: { rostro: { type: 'STRING' }, pelo: { type: 'STRING' }, barba: { type: 'STRING' }, gafas: { type: 'STRING' } }, required: ['rostro', 'pelo', 'barba', 'gafas'] }))
+export const bodyPrompt = (f?: FaceInfo) => `En la imagen, a la izquierda hay un montaje de referencia de cuerpo entero y a la derecha el rostro real de esa misma persona adulta. Genera UNA fotografía realista vertical 3:4 de esa persona de cuerpo entero, como tomada en estudio. Conserva EXACTAMENTE de la izquierda: la postura (de frente, brazos separados del cuerpo, manos y pies visibles), el encuadre, las proporciones del cuerpo, la camiseta y el pantalón ajustados grises y lisos, y el fondo liso claro. Conserva EXACTAMENTE de la derecha: rostro, facciones, expresión, peinado y tono de piel, sin embellecer, rejuvenecer ni adelgazar. Integra cuello, pelo, luz y sombras de forma natural, sin bordes recortados. Sin accesorios, sin texto, sin marco, una sola persona.${f ? ` Datos medidos: ${JSON.stringify({ piel: f.piel.hex, tono: f.piel.tono, pelo: f.pelo, giro: f.giro, ...f.ia })}` : ''}`

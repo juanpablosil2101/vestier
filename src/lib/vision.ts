@@ -31,7 +31,8 @@ export async function videoPose(): Promise<(v: HTMLVideoElement) => Promise<Pose
   if (noGL()) { const { litePose } = await import('./lite'); return v => litePose(v, true) }
   const P = await poser('VIDEO'); return async v => { const l = P.detectForVideo(v, performance.now()).landmarks[0]; return l ? toPose(l) : null }
 }
-async function segment(c: HTMLCanvasElement): Promise<{ w: number; h: number; a: Float32Array[] }> {
+export async function segment(c: HTMLCanvasElement): Promise<{ w: number; h: number; a: Float32Array[] }> {
+  if (import.meta.env.DEV && (globalThis as any).__seg) return (globalThis as any).__seg(c)
   if (noGL()) return (await import('./lite')).liteSegment(c)
   const r = (await segmenter()).segment(c), m = r.confidenceMasks!, o = { w: m[0].width, h: m[0].height, a: m.map(x => x.getAsFloat32Array().slice()) }; r.close(); return o
 }

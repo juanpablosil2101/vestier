@@ -48,12 +48,13 @@ export function dominant(px: Uint8ClampedArray, k = 4): Color[] {
   })
   return out.sort((a, b) => b.p - a.p).slice(0, 3)
 }
-export function labHex([L, a, b]: Lab) {
+export function labRgb([L, a, b]: Lab): [number, number, number] {
   const y = (L + 16) / 116, x = a / 500 + y, z = y - b / 200, g = (t: number) => t ** 3 > .008856 ? t ** 3 : (t - 16 / 116) / 7.787
   const X = g(x) * .95047, Y = g(y), Z = g(z) * 1.08883
   const q = (v: number) => 255 * (v <= .0031308 ? 12.92 * v : 1.055 * Math.max(v, 0) ** (1 / 2.4) - .055)
-  return rgbToHex(q(3.2406 * X - 1.5372 * Y - .4986 * Z), q(-.9689 * X + 1.8758 * Y + .0415 * Z), q(.0557 * X - .204 * Y + 1.057 * Z))
+  return [q(3.2406 * X - 1.5372 * Y - .4986 * Z), q(-.9689 * X + 1.8758 * Y + .0415 * Z), q(.0557 * X - .204 * Y + 1.057 * Z)]
 }
+export const labHex = (l: Lab) => rgbToHex(...labRgb(l))
 
 /* ---------- tono de piel ---------- */
 /** Escala Monk Skin Tone (Ellis Monk / Google, CC BY 4.0). */

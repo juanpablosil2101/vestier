@@ -94,7 +94,7 @@ export function saveProfile(p: Partial<Profile>) {
 }
 export function remove(kind: 'items' | 'photos' | 'looks', id: string) {
   patch(s => { const x = (s[kind] as Rec[]).find(i => i.id === id); return { [kind]: (s[kind] as Rec[]).filter(i => i.id !== id), tombs: s.account === 'local' ? s.tombs : [...s.tombs, { id, driveId: x?.driveId }], worn: s.worn.filter(w => w !== id), photoId: kind === 'photos' && s.photoId === id ? 'demo-a' : s.photoId } as Partial<State> })
-  flush(); delBlob(id); delBlob(id + ':mask'); touch()
+  flush(); delBlob(id); delBlob(id + ':mask'); delBlob(id + ':src'); touch()
 }
 /* ---- claves: solo en este dispositivo y separadas por persona, nunca en Drive ---- */
 const ls = (k: string, v?: string | null) => { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } return '' }
