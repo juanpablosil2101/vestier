@@ -1,0 +1,16 @@
+/** Identificador público de OAuth (no es un secreto): solo funciona desde el dominio autorizado. */
+export const GOOGLE_CLIENT_ID = '831779379048-0cfgdu32li6rniaidhl2elujlm9hfm6a.apps.googleusercontent.com'
+export const GOOGLE_PROJECT_NUMBER = '831779379048'
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+export const MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm'
+const MP = 'https://storage.googleapis.com/mediapipe-models'
+export const MODELS = {
+  pose: MP + '/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
+  poseLite: MP + '/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+  selfie: MP + '/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
+  birefnet: 'onnx-community/BiRefNet_lite-ONNX',
+}
+export const GEMINI_TEXT = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash']
+export const GEMINI_IMAGE = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image']
+export const IMAGE_USD = 0.034
+export const FASHN_SPACE = 'fashn-ai/fashn-vton-1.5'
