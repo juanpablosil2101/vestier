@@ -11,4 +11,17 @@ npm test
 npm run build
 ```
 
-Documentación en [`docs/`](docs). Reglas para agentes en [`CLAUDE.md`](CLAUDE.md).
+## Dónde está todo
+
+| Ruta | Contenido |
+|---|---|
+| `docs/GUIA_DE_USO.md` | Cómo usarla, para compartir |
+| `docs/PROMPT_MAESTRO.md` | Prompt para continuar o reconstruir el proyecto |
+| `docs/ESTADO.md` | Qué está hecho, probado y pendiente |
+| `docs/ARQUITECTURA.md` | Cómo funciona por dentro |
+| `docs/DECISIONES.md` | Qué se eligió y por qué; licencias |
+| `CLAUDE.md` | Reglas y mapa del código para agentes |
+| `.claude/agents`, `.claude/skills` | Equipo de agentes y skills oficiales de GSAP |
+| `src/`, `public/`, `tests/`, `scripts/`, `dev/` | Código, recursos, pruebas y utilidades |
+
+La copia en `Admin\Vestier` se conecta con este repositorio ejecutando `scripts/vincular-git.ps1` una vez.

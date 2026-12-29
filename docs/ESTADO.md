@@ -11,10 +11,12 @@
 - Conexión con Google, carpeta «Vestier», subida y recuperación desde cero.
 - Selector de Drive: abre y navega carpetas. No se importó un archivo real.
 - Estilista de Gemini con clave gratuita.
-- Foto real gratis con FASHN: dos prendas en 38 segundos.
+- Foto real gratis con FASHN: dos prendas en 38 segundos. Sin cuenta, el cupo alcanza para unas dos prendas al día.
+- «Con mi app de Gemini»: lámina pegada en Gemini con el plan Pro; vistió ropa, calzado y gafas en cerca de un minuto.
+- Reconexión de Google tras vencer la sesión.
 
 ## Probado aquí
-- 14 pruebas unitarias (`npm test`).
+- 15 pruebas unitarias (`npm test`).
 - 21 comprobaciones de sincronización con un Drive simulado (`npx vite --port 5173` y `node tests/sync.mjs`).
 - Vistas a 1366 y 390 px sin desbordes.
 - Revisión independiente: 12 hallazgos, corregidos.

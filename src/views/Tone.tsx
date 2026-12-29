@@ -32,6 +32,7 @@ export function Tone() {
           <div className="lab">Subtono</div><Chips label="Subtono" value={t.under} options={U} onPick={under => manual({ under })} />
           <p className="hint">Es una estimación. Para confirmarla: si tus venas se ven verdosas es cálido; azuladas, frío; mezcla, neutro.</p>
           <div className="lab">Contraste entre piel y pelo</div><Chips label="Contraste" value={t.contrast} options={[{ id: 'bajo', label: 'Bajo' }, { id: 'medio', label: 'Medio' }, { id: 'alto', label: 'Alto' }]} onPick={contrast => manual({ contrast })} />
+          <button className="link" onClick={() => { saveProfile({ tone: undefined }); setC(null); setWarn([]) }}>Borrar mi análisis</button>
         </>}
       </section>
     </div>

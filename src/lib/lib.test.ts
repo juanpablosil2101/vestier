@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { colorName, dominant, flatter, hexLab, itaGroup, toneFromLab, MONK } from './color'
 import { analyze, body, dress } from './fit'
 import { combos, missing, suggest, week, worth } from './outfits'
+import { mergeProfile } from './store'
 import { DEMO_ITEMS, DEMO_PHOTOS } from './demo'
 import type { Item } from './types'
 const prof = { avoid: [], updatedAt: 0 }
@@ -12,6 +13,9 @@ describe('color', () => {
   it('cortes ITA', () => { expect(itaGroup(60)).toBe('muy claro'); expect(itaGroup(20)).toBe('trigueño'); expect(itaGroup(-40)).toBe('oscuro') })
   it('el subtono cambia la recomendación', () => { const t = toneFromLab(hexLab('#a07e56')); expect(flatter('#d99a1c', { ...t, under: 'calido' })).toBeGreaterThan(flatter('#d99a1c', { ...t, under: 'frio' })) })
   it('encuentra el color dominante', () => { const d = new Uint8ClampedArray(4000 * 4); for (let i = 0; i < 4000; i++) d.set(i % 10 ? [27, 42, 74, 255] : [255, 255, 255, 255], i * 4); expect(dominant(d)[0].name).toBe('azul marino') })
+})
+describe('perfil', () => {
+  it('fusiona por campo y respeta lo borrado', () => { const a = { avoid: [], heightCm: 170, at: { heightCm: 5, metal: 1 }, metal: 'dorado' as const, updatedAt: 5 }, b = { avoid: [], at: { heightCm: 1, metal: 9 }, heightCm: 160, updatedAt: 9 }; const m = mergeProfile(a, b); expect(m.heightCm).toBe(170); expect(m.metal).toBeUndefined(); expect(mergeProfile(b, a)).toEqual(m) })
 })
 describe('ajuste', () => {
   const W = 200, H = 220, a = new Uint8ClampedArray(W * H * 4), f = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) a[(y * W + x) * 4 + 3] = 255 }
