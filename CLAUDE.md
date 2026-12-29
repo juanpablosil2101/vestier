@@ -8,6 +8,8 @@ App estática (Vite, React, TypeScript, GSAP, WebGL2). Publica en GitHub Pages c
 | Acomodar prendas al cuerpo | `src/lib/fit.ts` (silueta, puntos, malla) |
 | Dibujar el espejo | `src/lib/gl.ts`, `src/ui/Stage.tsx` |
 | Recortar el fondo | `src/lib/cutout.ts` |
+| Selfie a cuerpo entero (JSON del rostro, montaje) | `src/lib/avatar.ts`, `src/lib/person.ts`, `src/ui/AddPhoto.tsx` |
+| Perchero 3D, órbita, ficha y vuelo de la prenda | `src/ui/Rack.tsx`, `src/ui/Orbit.tsx`, `src/ui/Detail.tsx`, `src/lib/motion.ts` |
 | Postura, máscara y tono de piel | `src/lib/vision.ts` |
 | Colores y paletas | `src/lib/color.ts` |
 | Combinaciones, semana y «¿la compro?» | `src/lib/outfits.ts` |
@@ -24,7 +26,7 @@ App estática (Vite, React, TypeScript, GSAP, WebGL2). Publica en GitHub Pages c
 3. Ninguna imagen sale del dispositivo sin acción y consentimiento explícitos.
 4. No inventar prendas: las sugerencias usan solo el armario.
 5. No crear funciones para sexualizar, desnudar o suplantar personas, ni para menores.
-6. Antes de publicar: `npm test`, `node tests/e2e.mjs`, `node tests/sync.mjs`, `npm run build` y revisar capturas en escritorio y celular.
+6. Antes de publicar: `npm test`, `node tests/e2e.mjs`, `node tests/sync.mjs`, `node tests/a11y.mjs`, `npm run build` y revisar capturas en escritorio y celular.
 7. Los modelos de Google e imagen cambian de nombre: se actualizan en `config.ts` tras consultar la documentación.
 
 Agentes en `.claude/agents/`, skills de GSAP en `.claude/skills/`. Decisiones en `docs/DECISIONES.md`, estado y pendientes en `docs/ESTADO.md`, prompt en `docs/PROMPT_MAESTRO.md`.

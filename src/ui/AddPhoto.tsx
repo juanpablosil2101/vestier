@@ -44,8 +44,8 @@ function Avatar({ p, notes, onBack, onDone }: { p: Photo; notes: string[]; onBac
       {notes.length > 0 && <div className="note">{notes.join(' ')}</div>}
       <Enhance p={p} />
       <Reading p={p} />
-      <div className="row"><button className="btn main" onClick={onDone}><Check size={18} />Verme en el espejo</button><button className="btn" onClick={onBack}>Usar otra foto</button></div>
     </div>
+    <footer><button className="btn" onClick={onBack}>Usar otra foto</button><button className="btn main" onClick={onDone}><Check size={18} />Verme en el espejo</button></footer>
   </div>
 }
 function Reading({ p }: { p: Photo }) {

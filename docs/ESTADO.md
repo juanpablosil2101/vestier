@@ -5,6 +5,11 @@
 **Google Cloud:** proyecto `vestier-519203`, sin facturación. Drive API y Picker API activas. OAuth en producción con `drive.file`.
 **Diseño:** sistema translúcido en bloques, el mismo de la app de New York. Tema oscuro y claro.
 
+## Novedades de la tarde
+- Una selfie arma a la persona de cuerpo entero y la pone en el espejo. Varias personas en el mismo armario.
+- «Mejorar con IA»: la lámina se probó en Gemini Pro con un rostro ficticio y salió natural en menos de 40 segundos.
+- Perchero 3D, órbita y ficha. Ver `docs/AUDITORIA.md`.
+
 ## Probado en el sitio publicado (Chrome en Windows, sin aceleración gráfica)
 - Foto de cuerpo entero (persona ficticia): vestida en 6 segundos.
 - Espejo en vivo con cámara simulada: la ropa sigue a la persona.
@@ -17,10 +22,12 @@
 
 ## Pruebas automáticas
 - `npm test`: 17 unitarias.
-- `node tests/e2e.mjs`: 61 comprobaciones con clics reales en cada pantalla, por tres equipos (escritorio, celular y tableta sin tarjeta gráfica): 183.
-- `node tests/sync.mjs`: 21 comprobaciones de sincronización con un Drive simulado.
+- `node tests/e2e.mjs`: 87 comprobaciones con clics reales en cada pantalla, por tres equipos (escritorio, celular y tableta sin tarjeta gráfica):  261. Incluye la selfie si se pasan `SELFIE` y `MAPS`.
+- `node tests/sync.mjs`: 24 comprobaciones de sincronización con un Drive simulado.
 
-Para las dos últimas: `npx vite --port 5173` en otra ventana.
+- `node tests/a11y.mjs`: accesibilidad de cada pantalla en ambos temas.
+
+Para las tres últimas: `npx vite --port 5173` en otra ventana.
 
 ## Sin probar
 - iPhone y Android reales, y la app instalada en pantalla de inicio.

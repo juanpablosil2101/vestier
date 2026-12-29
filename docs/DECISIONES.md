@@ -9,6 +9,8 @@
 | Recorte | Relleno en Lab y BiRefNet lite (MIT) | @imgly/background-removal: AGPL. RMBG: no comercial |
 | Combinaciones | Reglas explicables, sin IA obligatoria | Solo LLM: gasta cupo e inventa prendas |
 | Diseño | Sistema translúcido de la app de New York | Identidad anterior (terciopelo y amarillo metro): se pidió unificar |
+| 3D | Transformaciones CSS movidas por GSAP | Three.js: necesita WebGL y el Chrome del dueño no lo tiene activo |
+| Selfie | Detector de rostro (229 KB) y montaje en el dispositivo; Gemini solo si la persona lo pide | Enviar la selfie a un servicio para poder verse |
 | Animación | GSAP 3 (sin costo) | Three.js: el problema es 2D; sumaría peso |
 
 ## Gemini y el plan Google AI Pro (consultado el 28-dic-2026)

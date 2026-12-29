@@ -11,19 +11,19 @@ import { Chips, FileBtn, toast } from '../ui/bits'
 const U: { id: Under; label: string }[] = [{ id: 'calido', label: 'Cálido' }, { id: 'neutro', label: 'Neutro' }, { id: 'frio', label: 'Frío' }]
 export function Tone() {
   const s = useStore(x => x), t = s.profile.tone, [c, setC] = useState<HTMLCanvasElement | null>(null), [warn, setWarn] = useState<string[]>([]), [msg, setMsg] = useState(''), [wb, setWb] = useState(false), pv = useRef<HTMLCanvasElement>(null)
-  const [err, setErr] = useState(''), me = s.photos.find(p => p.id === s.photoId && p.face) ?? s.photos.find(p => p.face), fail = (e: unknown) => { console.error(e); setErr((e as Error).message) }
+  const [err, setErr] = useState(''), [who, setWho] = useState(''), me = s.photos.find(p => p.id === who && p.face) ?? s.photos.find(p => p.id === s.photoId && p.face) ?? s.photos.find(p => p.face), faces = s.photos.filter(p => p.face), fail = (e: unknown) => { console.error(e); setErr((e as Error).message) }
   const draw = setC
   // se pinta cuando el recuadro ya existe; antes podía quedar vacío
   useLayoutEffect(() => { const p = pv.current; if (p && c) { p.width = c.width; p.height = c.height; ctx(p).drawImage(c, 0, 0) } }, [c])
   // la última selfie se conserva: al volver a esta pantalla sigue aquí
-  useEffect(() => { let on = true; if (me && !c) import('../lib/person').then(m => m.sourceOf(me)).then(v => { if (on && v) draw(v) }).catch(() => { }); return () => { on = false } }, [me?.id])
+  useEffect(() => { let on = true; if (me && !c && who !== 'otra') import('../lib/person').then(m => m.sourceOf(me)).then(v => { if (on && v) draw(v) }).catch(() => { }); return () => { on = false } }, [me?.id])
   const read = async (cv: HTMLCanvasElement, white?: [number, number, number]) => { setMsg('Leyendo la piel del rostro'); setErr(''); try { const r = await (await import('../lib/vision')).skinTone(cv, white); setWarn(r.warn); saveProfile({ tone: { ...r.tone, hex: r.tone.hex } }) } catch (e) { fail(e) } setMsg('') }
   /** La selfie mide el tono y también te pone en el espejo. */
   const add = async ([f]: File[]) => {
     setErr(''); setWarn([])
     try {
       setMsg('Abriendo la foto'); const cv = await open(f, 1600); draw(cv)
-      const P = await import('../lib/person'), own = getState().photos.find(p => p.id === getState().photoId), r = await P.ingest(cv, setMsg, own?.face ? own : undefined)
+      const P = await import('../lib/person'), own = who === 'otra' ? undefined : getState().photos.find(p => p.id === (who || me?.id) && p.face), r = await P.ingest(cv, setMsg, own); setWho(r.photo.id)
       if (r.kind === 'cuerpo') await read(cv); else setWarn(r.notes); toast('Listo: tono medido y ya estás en el espejo')
     } catch (e) { fail(e) } setMsg('')
   }
@@ -35,10 +35,11 @@ export function Tone() {
     <div className="tone-g">
       <section className="block glass">
         <div className={'selfie' + (wb ? ' wb' : '')}>{c ? <canvas ref={pv} onClick={e => { if (!wb || !c) return; const b = pv.current!.getBoundingClientRect(), x = Math.round((e.clientX - b.left) / b.width * c.width), y = Math.round((e.clientY - b.top) / b.height * c.height), d = ctx(c).getImageData(Math.max(0, x - 4), Math.max(0, y - 4), 9, 9).data, a = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (const k of [0, 1, 2]) a[k] += d[i + k] / (d.length / 4); if (Math.min(...a) < 90) return fail(new Error('Ese punto es oscuro. Toca el papel blanco.')); setWb(false); read(c, a as [number, number, number]) }} /> : <p>Rostro de frente, sin gafas ni filtros, con luz de ventana.</p>}{msg && <div className="cut-msg">{msg}</div>}</div>
+        {faces.length > 0 && <><div className="lab">¿De quién es la selfie?</div><Chips label="De quién es la selfie" value={who || me!.id} options={[...faces.map(p => ({ id: p.id, label: p.name })), { id: 'otra', label: 'Otra persona' }]} onPick={v => { setWho(v); const p = faces.find(x => x.id === v); setC(null); if (p) import('../lib/person').then(m => { m.choose(p); return m.sourceOf(p) }).then(x => x && draw(x)) }} /></>}
         <div className="row"><FileBtn className="btn main" capture="user" onFiles={add}><Camera size={18} />Tomar selfie</FileBtn><FileBtn onFiles={add}><Images size={18} />Elegir foto</FileBtn></div>
         {c && <button className="btn sm" aria-pressed={wb} onClick={() => setWb(!wb)}><SunMedium size={17} />{wb ? 'Toca el papel blanco en la foto' : 'Corregir la luz con papel blanco'}</button>}
         {err && <p className="warn" role="alert">{err}</p>}
-        {me && !msg && <button className="callout" onClick={() => { patch({ view: 'probador', photoId: me.id, demoPhoto: false }); scrollTo({ top: 0 }) }}><Face p={me} /><span><b>{me.name} ya está en el espejo.</b> Mírate con tu ropa puesta.</span><ArrowRight size={20} /></button>}
+        {me && !msg && who !== 'otra' && <button className="callout" onClick={() => { patch({ view: 'probador', photoId: me.id, demoPhoto: false }); scrollTo({ top: 0 }) }}><Face p={me} /><span><b>{me.name === 'Yo' ? 'Ya estás en el espejo.' : `${me.name} ya está en el espejo.`}</b> Ver la ropa puesta.</span><ArrowRight size={20} /></button>}
         {warn.map(w => <p key={w} className="warn">{w}</p>)}
       </section>
       <section className="block glass">
