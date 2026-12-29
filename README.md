@@ -24,4 +24,4 @@ npm run build
 | `.claude/agents`, `.claude/skills` | Equipo de agentes y skills oficiales de GSAP |
 | `src/`, `public/`, `tests/`, `scripts/`, `dev/` | Código, recursos, pruebas y utilidades |
 
-En `Admin\Vestier` quedan la documentación, los agentes y una copia del código en `Vestier-codigo.zip`. Para trabajar ahí con el código vivo, ejecuta `scripts/traer-codigo.ps1` (sirve también para actualizar).
+En `Admin\Vestier` quedan la documentación y una copia completa del código, con agentes y skills, en `Vestier-codigo.zip`. Para trabajar ahí con el código vivo, ejecuta `scripts/traer-codigo.ps1` (sirve también para actualizar).
