@@ -13,7 +13,8 @@ export const hasToken = () => !!token && Date.now() < exp
 const script = (src: string) => new Promise<void>((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => ok(); s.onerror = () => no(new Error('No se pudo cargar el inicio de sesión de Google. Revisa la conexión o el bloqueador.')); document.head.append(s) })
 export const preload = () => script('https://accounts.google.com/gsi/client').catch(() => { })
 
-const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+/** En la app instalada la ventana emergente falla; `?r` fuerza el mismo camino en cualquier navegador. */
+const standalone = () => new URLSearchParams(location.search).has('r') || matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 /** Vuelta de Google en modo redirección (app instalada en la pantalla de inicio). */
 export function takeRedirect(): boolean {
   if (!location.hash.includes('access_token=')) return false

@@ -18,7 +18,7 @@ export const hueGap = (a: number, b: number) => { const d = Math.abs(a - b) % 36
 const NAMES: [string, string][] = [
   ['#ffffff', 'blanco'], ['#f3ead8', 'crema'], ['#d8c3a0', 'beige'], ['#b98d5a', 'camel'], ['#7a4a2b', 'café'], ['#43291c', 'café oscuro'],
   ['#c9ccd0', 'gris claro'], ['#808488', 'gris'], ['#43474c', 'gris oscuro'], ['#131416', 'negro'],
-  ['#1b2a4a', 'azul marino'], ['#2c4a78', 'azul índigo'], ['#5d86b5', 'azul medio'], ['#a9c8e6', 'azul claro'], ['#1f5fd0', 'azul rey'], ['#1f8a8c', 'verde azulado'],
+  ['#1b2a4a', 'azul marino'], ['#3a4d63', 'azul mezclilla'], ['#4d6885', 'azul mezclilla'], ['#7891aa', 'azul mezclilla'], ['#2c4a78', 'azul índigo'], ['#5d86b5', 'azul medio'], ['#a9c8e6', 'azul claro'], ['#1f5fd0', 'azul rey'], ['#1f8a8c', 'verde azulado'],
   ['#4a5137', 'verde oliva'], ['#2f6b45', 'verde bosque'], ['#7fb069', 'verde claro'], ['#b8cbb0', 'verde salvia'],
   ['#6b1a2b', 'vino'], ['#c2242f', 'rojo'], ['#c0603f', 'terracota'], ['#ee7f2d', 'naranja'], ['#f0a58f', 'coral'], ['#e8b923', 'mostaza'], ['#f6e27a', 'amarillo'],
   ['#e9b7c4', 'rosado'], ['#d6408a', 'fucsia'], ['#6f4a8e', 'morado'], ['#c3b1dd', 'lila'],

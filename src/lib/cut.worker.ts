@@ -15,7 +15,7 @@ const load = () => model ??= (async () => {
 onmessage = async (e: MessageEvent<{ d: Uint8ClampedArray; w: number; h: number }>) => {
   try {
     const cut = await load(); postMessage({ p: 1, m: 'Recortando con IA' })
-    const { d, w, h } = e.data, at = await cut(new RawImage(d, w, h, 4)), a = new Uint8ClampedArray(w * h); for (let i = 0; i < a.length; i++) a[i] = at(i)
+    const { d, w, h } = e.data, at = await cut(new RawImage(d, w, h, 4)), a = new Uint8ClampedArray(w * h); for (let i = 0; i < a.length; i++) { const v = Math.max(0, Math.min(1, (at(i) / 255 - .18) / .4)); a[i] = 255 * v * v * (3 - 2 * v) } // refuerza bordes dudosos
     postMessage({ a })
   } catch (x) { postMessage({ e: (x as Error).message || String(x) }) }
 }
