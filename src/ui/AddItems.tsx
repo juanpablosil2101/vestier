@@ -14,7 +14,7 @@ export const WARM = [{ id: 0, label: 'Fresca' }, { id: 1, label: 'Ligera' }, { i
 const defWarm: Partial<Record<Cat, number>> = { capa: 2, pantalon: 1, calzado: 1, bufanda: 3, top: 1 }
 
 export function AddItems({ first, onClose }: { first: File[]; onClose: () => void }) {
-  const [list, setList] = useState<Draft[]>([]), [busyDrive, setBD] = useState(false), started = useRef(false)
+  const [list, setList] = useState<Draft[]>([]), [busyDrive, setBD] = useState(false), [queue, setQueue] = useState(0), started = useRef(false)
   const up = (id: string, p: Partial<Draft>) => setList(l => l.map(d => d.id === id ? { ...d, ...p } : d))
   const finish = async (id: string, cut: HTMLCanvasElement, how: Cut['how'], low: boolean) => {
     const cat = guessCat(cut); setList(l => l.map(d => d.id === id ? { ...d, cut, how, low, state: 'listo', msg: undefined, ...(d.named ? {} : { cat, warmth: defWarm[cat] ?? 0 }) } : d))
@@ -23,9 +23,11 @@ export function AddItems({ first, onClose }: { first: File[]; onClose: () => voi
     try { const t = await tagItem(await toBlob(resize(cut, 512), 'image/webp', .85)); setList(l => l.map(d => d.id === id ? { ...d, tagging: false, ...(d.named ? {} : { name: t.nombre, cat: t.categoria, formal: t.formalidad, warmth: t.abrigo, pattern: t.estampado }) } : d)) } catch (e) { up(id, { tagging: false }); fail(e) }
   }
   const add = async (files: File[]) => {
-    for (const f of files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name))) {
+    const L = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)); setQueue(q => q + L.length) // no se puede guardar mientras queden fotos por abrir
+    for (const f of L) {
       const id = uid()
-      try { const src = await open(f); setList(l => [...l, { id, src, name: '', cat: 'top', formal: 2, warmth: 1, pattern: false, owned: true, state: 'proceso', msg: 'Recortando' }]); await new Promise(r => setTimeout(r, 30)); const c = await autoCut(src); await finish(id, c.cv, c.how, c.quality < .35) } catch (e) { fail(e) }
+      try { const src = await open(f); setList(l => [...l, { id, src, name: '', cat: 'top', formal: 2, warmth: 1, pattern: false, owned: true, state: 'proceso', msg: 'Recortando' }]); await new Promise(r => setTimeout(r, 30)); const c = await autoCut(src); finish(id, c.cv, c.how, c.quality < .35) } catch (e) { fail(e) }
+      setQueue(q => q - 1)
     }
   }
   useEffect(() => { if (!started.current) { started.current = true; add(first) } }, [])
@@ -34,7 +36,7 @@ export function AddItems({ first, onClose }: { first: File[]; onClose: () => voi
     for (const d of list) if (d.cut) { const c = resize(d.cut, 1000), colors = dominant(ctx(c).getImageData(0, 0, c.width, c.height).data); await putBlob(d.id, await toBlob(c)); const i: Item = { id: d.id, name: d.name.trim() || `${CATS.find(x => x.id === d.cat)!.label} ${colors[0].name}`, cat: d.cat, colors, formal: d.formal, warmth: d.warmth, pattern: d.pattern, owned: d.owned, widthCm: d.widthCm, updatedAt: 0 }; saveItem(i) }
     toast(list.length === 1 ? 'Prenda guardada' : `${list.length} prendas guardadas`); onClose()
   } catch (e) { fail((e as Error).name === 'QuotaExceededError' ? new Error('No queda espacio en este dispositivo. Libera espacio e inténtalo otra vez; tus prendas siguen aquí.') : e) } }
-  const ready = list.length > 0 && list.every(d => d.state === 'listo')
+  const ready = !queue && list.length > 0 && list.every(d => d.state === 'listo')
   return <Sheet title="Agregar ropa" onClose={onClose} wide guard={list.length ? 'Hay prendas sin guardar.' : undefined}>
     <div className="row">
       <FileBtn capture="environment" onFiles={add}><Camera size={18} />Tomar foto</FileBtn>
