@@ -9,7 +9,7 @@ import { DEMO_ITEMS, DEMO_PHOTOS } from './demo'
 export interface Tomb { id: string; driveId: string }
 export interface State {
   ready: boolean; account: string; items: Item[]; photos: Photo[]; looks: Look[]; profile: Profile; tombs: Tomb[]
-  adj: Record<string, Adj>; photoId: string; worn: string[]; hideDemo: boolean
+  adj: Record<string, Adj>; photoId: string; worn: string[]; hideDemo: boolean; demoPhoto?: boolean
   drive: 'off' | 'on' | 'sync' | 'error'; driveMsg?: string; view: View
 }
 export type View = 'probador' | 'armario' | 'combinar' | 'color' | 'ajustes'
@@ -17,7 +17,7 @@ const P0: Profile = { avoid: [], updatedAt: 0 }
 const blank = (account: string): State => ({ ready: false, account, items: [], photos: [], looks: [], profile: P0, tombs: [], adj: {}, photoId: 'demo-a', worn: ['demo-camiseta-blanca', 'demo-sobrecamisa-oliva', 'demo-jean-indigo', 'demo-tenis-blancos'], hideDemo: false, drive: 'off', view: 'probador' })
 let S = blank('local'), db: UseStore = createStore('vestier-local', 'kv')
 const L = new Set<() => void>()
-const KEEP = ['items', 'photos', 'looks', 'profile', 'tombs', 'adj', 'photoId', 'worn', 'hideDemo'] as const
+const KEEP = ['items', 'photos', 'looks', 'profile', 'tombs', 'adj', 'photoId', 'worn', 'hideDemo', 'demoPhoto'] as const
 let timer = 0
 const persist = () => { clearTimeout(timer); const d = db, s = S; timer = window.setTimeout(() => { set('state', Object.fromEntries(KEEP.map(k => [k, s[k]])), d).catch(() => { }) }, 200) }
 export const getState = () => S

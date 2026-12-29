@@ -20,7 +20,7 @@ export function PhotoSheet({ onClose }: { onClose: () => void }) {
     <div className="row"><FileBtn className="btn main" onFiles={add}><Images size={18} />Elegir foto</FileBtn><FileBtn capture="environment" onFiles={add}><Camera size={18} />Tomar foto</FileBtn></div>
     {msg && <p className="warn" role="status">{msg}</p>}
     {notes.length > 0 && <ul className="notes">{notes.map(n => <li key={n}>{n}</li>)}</ul>}
-    <div className="photos">{allPhotos(s).map(p => <div key={p.id} className={p.id === s.photoId ? 'ph-i on' : 'ph-i'}><button onClick={() => { patch({ photoId: p.id }); onClose() }}><Pic x={p} alt={p.name} /><span>{p.demo ? p.name + ' (muestra)' : p.name}</span></button>{!p.demo && <button className="link" onClick={() => sure === p.id ? remove('photos', p.id) : setSure(p.id)}>{sure === p.id ? 'Confirmar borrado' : 'Borrar'}</button>}</div>)}</div>
+    <div className="photos">{allPhotos(s).map(p => <div key={p.id} className={p.id === s.photoId ? 'ph-i on' : 'ph-i'}><button onClick={() => { patch({ photoId: p.id, demoPhoto: !!p.demo }); onClose() }}><Pic x={p} alt={p.name} /><span>{p.demo ? p.name + ' (muestra)' : p.name}</span></button>{!p.demo && <button className="link" onClick={() => sure === p.id ? remove('photos', p.id) : setSure(p.id)}>{sure === p.id ? 'Confirmar borrado' : 'Borrar'}</button>}</div>)}</div>
     <p className="hint">Los modelos de muestra son personas ficticias creadas con IA.</p>
   </Sheet>
 }

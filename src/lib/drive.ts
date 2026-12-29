@@ -106,6 +106,8 @@ export async function sync(): Promise<void> {
         patch(s => ({ [k]: (s[k] as Rec[]).map(y => y.id === x.id ? { ...y, driveId: id, dirty: y.updatedAt !== x.updatedAt, newBlob: undefined } : y) }))
       }
     }
+    // en un dispositivo nuevo, el espejo abre con la foto propia más reciente
+    patch(s => s.photoId.startsWith('demo-') && s.photos.length && !s.demoPhoto ? { photoId: s.photos[0].id } : {})
     const pf = (await list(`'${d.root}' in parents and name='perfil.json' and trashed=false`))[0], me = getState().profile
     const rp = pf ? JSON.parse(await (await download(pf.id)).text()) as Profile : null
     if (rp && rp.updatedAt > me.updatedAt) patch({ profile: rp })
@@ -135,11 +137,14 @@ export async function pickFromDrive(): Promise<File[]> {
   const g = window as unknown as { gapi: { load(n: string, o: object): void }; google: { picker: PickerNS } }
   await new Promise<void>((ok, no) => g.gapi.load('picker', { callback: ok, onerror: () => no(new Error('No se pudo abrir el selector de Drive.')) }))
   const P = g.google.picker
+  // la ventana modal vive en la capa superior y taparía el selector: se oculta mientras se elige
+  const dlg = document.querySelector<HTMLDialogElement>('dialog[open]'); dlg?.close()
   const docs = await new Promise<{ id: string; name: string; mimeType: string }[]>(ok => {
     const v = new P.DocsView(P.ViewId.DOCS_IMAGES).setIncludeFolders(true).setSelectFolderEnabled(false)
     new P.PickerBuilder().addView(v).enableFeature(P.Feature.MULTISELECT_ENABLED).setOAuthToken(token).setAppId(GOOGLE_PROJECT_NUMBER).setLocale('es').setOrigin(location.origin).setTitle('Elige fotos de tu ropa')
       .setCallback((d: any) => { if (d.action === P.Action.PICKED) ok(d.docs); else if (d.action === P.Action.CANCEL) ok([]) }).build().setVisible(true)
   })
+  if (dlg?.isConnected) dlg.showModal()
   return Promise.all(docs.map(async d => { const b = await download(d.id); return new File([b], d.name, { type: d.mimeType }) }))
 }
 export type { Item, Photo, Look }

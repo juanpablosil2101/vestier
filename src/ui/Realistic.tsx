@@ -4,10 +4,10 @@ import { b64, canvas, ctx, loadImg, save, toBlob } from '../lib/img'
 import { hasKey, realTryOn } from '../lib/gemini'
 import { fashnCan } from '../lib/fashn'
 import { IMAGE_USD } from '../lib/config'
-import { getState, patch, urlOf } from '../lib/store'
+import { currentPhoto, getState, patch, urlOf } from '../lib/store'
 import { wornItems } from '../lib/wear'
 import type { Item } from '../lib/types'
-import type { StageApi } from './Stage'
+import { overlay, type StageApi } from './Stage'
 import { FileBtn, Sheet, fail, toast } from './bits'
 void b64
 /** Las prendas se envían en JPG sobre blanco para no perder el recorte. */
@@ -44,8 +44,8 @@ export function Realistic({ stage, onClose, onResult }: { stage: StageApi; onClo
       <section className="opt"><h3>Automático con Gemini</h3><p>Un toque. Cerca de US${(IMAGE_USD + .006).toFixed(2)} por foto, que puedes cubrir con los US$10 mensuales de Google AI Pro.</p>
         {hasKey() ? <button className="btn" disabled={!ok} onClick={() => { setSt('Gemini está vistiendo tu foto'); run(async () => realTryOn(await stage.person(), await packs())) }}>Generar con mi clave</button> : <button className="btn" onClick={() => { onClose(); patch({ view: 'ajustes' }) }}>Configurar mi clave</button>}
       </section>
-      <section className="opt"><h3>Gratis con FASHN</h3><p>Modelo abierto en Hugging Face, con cupo diario pequeño. Solo ropa, sin calzado ni accesorios.</p>
-        <button className="btn" disabled={!ok || !demo.length} onClick={() => { setSt('Conectando con el servicio gratuito'); run(async () => (await import('../lib/fashn')).fashn(await stage.person(), await packs(), setSt)) }}>{demo.length ? `Generar ${demo.length === 1 ? 'la prenda' : demo.length + ' prendas'}` : 'No hay ropa compatible puesta'}</button>
+      <section className="opt"><h3>Gratis con FASHN</h3><p>Modelo abierto en Hugging Face, con cupo diario pequeño. Tarda cerca de 20 segundos por prenda. El calzado y los accesorios se agregan con el espejo.</p>
+        <button className="btn" disabled={!ok || !demo.length} onClick={() => { setSt('Conectando con el servicio gratuito'); run(async () => { const b = await (await import('../lib/fashn')).fashn(await stage.person(), await packs(), setSt); setSt('Agregando calzado y accesorios'); return overlay(b, currentPhoto(getState()), items.filter(i => !fashnCan(i))) }) }}>{demo.length ? `Generar ${demo.length === 1 ? 'la prenda' : demo.length + ' prendas'}` : 'No hay ropa compatible puesta'}</button>
       </section></>}
   </Sheet>
 }

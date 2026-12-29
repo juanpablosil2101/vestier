@@ -111,3 +111,13 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
 const clamp = (v: number) => Math.max(.4, Math.min(2.4, v))
 export const setAdj = (photo: string, item: string, a: Adj | null) => patch(s => { const n = { ...s.adj }; if (a) n[photo + ':' + item] = a; else delete n[photo + ':' + item]; return { adj: n } })
 export type { Photo }
+
+/** Completa una foto generada con lo que ese servicio no viste (calzado y accesorios), usando la misma postura. */
+export async function overlay(b: Blob, photo: Photo, items: Item[]): Promise<Blob> {
+  if (!items.length) return b
+  const u = URL.createObjectURL(b), im = await loadImg(u), c = resize(im, 1600), cv = document.createElement('canvas'), m = new Mirror2D(cv), B = body(photo.pose, c.width, c.height); URL.revokeObjectURL(u)
+  m.size(c.width, c.height); m.photo = c
+  for (const i of items) { const { img, keys } = await prep(i); m.layers.push({ id: i.id, tex: img, p: 1, a: 1, order: LAYER[i.cat], parts: dress(keys, B, i.cat, {}, scaled(getState().adj[photo.id + ':' + i.id], c.width)) }) }
+  return m.blob()
+}
+const scaled = (a: Adj | undefined, W: number) => a && { ...a, dx: a.dx * W, dy: a.dy * W }
