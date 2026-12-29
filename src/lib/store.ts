@@ -52,7 +52,7 @@ export async function adoptLocal(account: string) {
   if (prev.account !== 'local') return
   const own = <T extends { demo?: boolean }>(a: T[]) => a.filter(x => !x.demo)
   if (!own(prev.items).length && !own(prev.photos).length && !prev.looks.length && !prev.profile.updatedAt) return
-  for (const [k, v] of all) if (String(k).startsWith('b:')) await set(k, v, db)
+  for (const [k, v] of all) if (String(k).startsWith('b:') || k === 'vistas') await set(k, v, db)
   const mark = <T extends object>(a: T[]) => a.map(x => ({ ...x, dirty: true, driveId: undefined }))
   patch(s => ({ items: [...s.items, ...mark(prev.items)], photos: [...s.photos, ...mark(prev.photos)], looks: [...s.looks, ...mark(prev.looks)], profile: mergeProfile(s.profile, prev.profile), adj: { ...prev.adj, ...s.adj }, photoId: s.photos.length ? s.photoId : prev.photoId, worn: prev.worn }))
   await flush(); if (!pend.size) await clear(from) // solo se limpia cuando la copia nueva quedó escrita
@@ -94,7 +94,7 @@ export function saveProfile(p: Partial<Profile>) {
 }
 export function remove(kind: 'items' | 'photos' | 'looks', id: string) {
   patch(s => { const x = (s[kind] as Rec[]).find(i => i.id === id); return { [kind]: (s[kind] as Rec[]).filter(i => i.id !== id), tombs: s.account === 'local' ? s.tombs : [...s.tombs, { id, driveId: x?.driveId }], worn: s.worn.filter(w => w !== id), photoId: kind === 'photos' && s.photoId === id ? 'demo-a' : s.photoId } as Partial<State> })
-  flush(); delBlob(id); delBlob(id + ':mask'); delBlob(id + ':src'); touch()
+  flush(); delBlob(id); delBlob(id + ':mask'); delBlob(id + ':src'); if (kind !== 'looks') import('./vestir').then(v => v.forget(id)).catch(() => { }); touch()
 }
 /* ---- claves: solo en este dispositivo y separadas por persona, nunca en Drive ---- */
 const ls = (k: string, v?: string | null) => { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } return '' }

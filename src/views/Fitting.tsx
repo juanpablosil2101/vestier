@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
-import { Camera, Download, Heart, ImagePlus, LayoutGrid, RotateCcw, Shuffle, Sparkles, User, Video, X } from 'lucide-react'
+import { Camera, Download, Heart, ImagePlus, LayoutGrid, RotateCcw, Shuffle, Sparkles, User, Video, X } from "lucide-react"
 import { ADJ0, CATS, type Cat, type Item } from '../lib/types'
 import { allItems, currentPhoto, findItem, getState, putBlob, saveItem, saveLook, uid, useStore } from '../lib/store'
 import { toggle, wearAll, wornItems } from '../lib/wear'
@@ -14,17 +14,23 @@ import { Rack } from '../ui/Rack'
 import { People, PhotoSheet } from '../ui/AddPhoto'
 import type { Open } from '../ui/Detail'
 import { Realistic, saveImg } from '../ui/Realistic'
+import { Real, Working } from '../ui/Real'
+import { agreed, girar, recall, vestir, type View } from '../lib/vestir'
 import { Chips, Pic, fail, toast } from '../ui/bits'
 export function Fitting({ onAdd, onEdit, onOpen }: { onAdd: () => void; onEdit: (i: Item) => void; onOpen: (o: Open) => void }) {
   const [grid, setGrid] = useState(() => { try { return localStorage.getItem('vestier_vista') === 'lista' } catch { return false } }), view = (v: boolean) => { setGrid(v); try { localStorage.setItem('vestier_vista', v ? 'lista' : '3d') } catch { } }
-  const s = useStore(x => x), st = useRef<StageApi>(null), [sel, setSel] = useState<string | null>(null), [cat, setCat] = useState<Cat | 'todo'>('todo'), [photo, setPhoto] = useState(false), [real, setReal] = useState(false), [live, setLive] = useState(false), [res, setRes] = useState<{ b: Blob; u: string } | null>(null)
+  const s = useStore(x => x), st = useRef<StageApi>(null), [sel, setSel] = useState<string | null>(null), [cat, setCat] = useState<Cat | 'todo'>('todo'), [photo, setPhoto] = useState(false), [real, setReal] = useState(false), [live, setLive] = useState(false), [res, setRes] = useState<{ b: Blob; u: string; v: View; own?: boolean } | null>(null), [job, setJob] = useState(''), [err, setErr] = useState(''), run = useRef(0)
   const items = allItems(s), worn = wornItems(s), ph = currentPhoto(s), cur = worn.find(i => i.id === sel) ?? null, adj = cur && s.adj[ph.id + ':' + cur.id] || ADJ0
   const cats = useMemo(() => [{ id: 'todo' as const, label: 'Todo' }, ...CATS.filter(c => items.some(i => i.cat === c.id)).map(c => ({ id: c.id, label: c.plural }))], [items])
   const show = cat === 'todo' ? items : items.filter(i => i.cat === cat)
   const box = useRef<HTMLDivElement>(null)
   useGSAP(() => { gsap.from('.panel', { y: 14, opacity: 0, duration: .4, ease: 'power2.out', clearProps: 'all' }) }, { scope: box, dependencies: [cur?.id] })
   // la foto con IA corresponde a un conjunto exacto: si cambia, se retira
-  const first = useRef(true); useEffect(() => { if (first.current) { first.current = false; return } setRes(null) }, [s.worn, ph.id])
+  // y si ese conjunto ya se había revelado con esta persona, vuelve al instante
+  const outfit = [ph.id, ph.updatedAt, ...s.worn].join(); useEffect(() => { let on = true; run.current++; setJob(''); setErr(''); setRes(null); if (worn.length && !live) recall(ph, worn, 'frente').then(b => { if (on && b) setRes({ b, u: URL.createObjectURL(b), v: 'frente' }) }).catch(() => { }); return () => { on = false } }, [outfit, live])
+  const work = async (f: (say: (m: string) => void) => Promise<Blob>, v: View) => { const n = ++run.current, say = (m: string) => { if (run.current === n) setJob(m) }; setErr(''); setSel(null); say('Preparando la foto'); try { const b = await f(say); if (run.current === n) setRes({ b, u: URL.createObjectURL(b), v }) } catch (e) { console.warn(e); if (run.current === n) setErr((e as Error).message) } if (run.current === n) setJob('') }
+  const go = (again = false) => { if (!worn.length) return toast('Ponte algo primero', true); setLive(false); if (!agreed()) return setReal(true); work(async say => vestir(await st.current!.person(), ph, worn, say, again), 'frente') }
+  const turn = async (v: View) => { const b = await recall(ph, worn, v); if (b) return setRes({ b, u: URL.createObjectURL(b), v }); const f = await recall(ph, worn, 'frente'); if (f && v !== 'frente') work(say => girar(f, ph, worn, v, say), v) }
   const title = useRef<HTMLHeadingElement>(null); useEffect(() => { if (sel) title.current?.focus({ preventScroll: true }) }, [sel])
   const swap = async (f: () => void) => { const c = st.current?.curtain; setRes(null); await c?.close(); f(); setTimeout(() => c?.open(), 120) }
   const shuffle = () => swap(() => { const all = suggest(items.filter(i => i.owned), { occ: 'diario', temp: 20, profile: s.profile }, 14), now = getState().worn.join(), pool = all.filter(o => o.ids.join() !== now); if (!pool.length) return toast('Agrega más prendas para poder combinar', true); wearAll(pool[Math.floor(Math.random() * Math.min(pool.length, 12))].ids) })
@@ -32,7 +38,7 @@ export function Fitting({ onAdd, onEdit, onOpen }: { onAdd: () => void; onEdit: 
     if (!worn.length) return toast('Ponte algo antes de guardar', true)
     try { const id = uid(), b = res?.b ?? await st.current!.snap(); await putBlob(id, b); saveLook({ id, name: 'Look ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }), items: worn.map(i => i.id), photoId: ph.id, render: !!res, updatedAt: 0 }); worn.filter(i => !i.demo).forEach(i => saveItem({ ...i, worn: Date.now() })); toast('Look guardado en Combinar') } catch (e) { fail(e) }
   }
-  const real_ = (b: Blob) => { setReal(false); const c = st.current?.curtain; (async () => { await c?.close(); setRes({ b, u: URL.createObjectURL(b) }); setTimeout(() => c?.open(), 250) })() }
+  const real_ = (b: Blob) => { setReal(false); const c = st.current?.curtain; (async () => { await c?.close(); setRes({ b, u: URL.createObjectURL(b), v: 'frente', own: true }); setTimeout(() => c?.open(), 250) })() }
   const set = (p: Partial<typeof ADJ0>) => cur && setAdj(ph.id, cur.id, { ...adj, ...p })
   const face = worn.find(i => i.cat === 'capa') ?? worn.find(i => i.cat === 'top' || i.cat === 'vestido')
   const score = useMemo(() => rate(worn, s.profile), [s.worn, s.items, s.profile])
@@ -42,7 +48,8 @@ export function Fitting({ onAdd, onEdit, onOpen }: { onAdd: () => void; onEdit: 
       <div className="frame">
         <Stage ref={st} sel={sel} onSel={setSel} live={live} onLiveError={() => setLive(false)} />
         {!live && <People onAdd={() => setPhoto(true)} />}
-        {res && <div className="real"><img src={res.u} alt="Foto generada con IA de tu look" /><span className="tag">Generada con IA</span><button className="ib" aria-label="Volver al espejo" onClick={() => setRes(null)}><X size={20} /></button></div>}
+        {res && <Real u={res.u} view={res.v} ratio={ph.w / ph.h} busy={!!job} onView={res.own ? undefined : turn} onClose={() => setRes(null)} onAgain={res.own ? undefined : () => go(true)} />}
+        {job && <Working msg={job} ratio={ph.w / ph.h} onStop={() => { run.current++; setJob('') }} />}
         <div className="tools glass">
           <button onClick={() => setPhoto(true)}><User size={20} /><span>Mi foto</span></button>
           <button aria-pressed={live} onClick={() => { setRes(null); setSel(null); setLive(!live) }}><Video size={20} /><span>{live ? 'Salir' : 'En vivo'}</span></button>
@@ -51,7 +58,9 @@ export function Fitting({ onAdd, onEdit, onOpen }: { onAdd: () => void; onEdit: 
           <button onClick={async () => { try { saveImg(res?.b ?? await st.current!.snap()) } catch (e) { fail(e) } }}><Download size={20} /><span>Descargar</span></button>
         </div>
       </div>
-      <button className="btn main wide" onClick={() => { setLive(false); setReal(true) }}><Sparkles size={18} />Verlo como foto real</button>
+      {err && <p className="warn" role="alert">{err}</p>}
+      <div className="row dress"><button className="btn main" disabled={!!job || !!res && !res.own} onClick={() => go()}><Sparkles size={18} />{job ? 'Vistiéndote' : res && !res.own ? 'Ya estás vestido' : 'Vestirme de verdad'}</button><button className="btn" onClick={() => { setLive(false); setReal(true) }}>Otras formas</button></div>
+      {!res && !job && <p className="hint">Esto es un boceto para elegir prendas. «Vestirme de verdad» las ajusta a tu cuerpo.</p>}
     </section>
     <section className="side">
       {ph.demo && !live && <button className="callout glass" onClick={() => setPhoto(true)}><ImagePlus size={22} /><span><b>Este es un modelo de muestra.</b> Sube una selfie o una foto de cuerpo entero para verte tú.</span></button>}
@@ -84,7 +93,7 @@ export function Fitting({ onAdd, onEdit, onOpen }: { onAdd: () => void; onEdit: 
       </div>
     </section>
     {photo && <PhotoSheet onClose={() => setPhoto(false)} />}
-    {real && st.current && <Realistic stage={st.current} onClose={() => setReal(false)} onResult={real_} />}
+    {real && st.current && <Realistic stage={st.current} onClose={() => setReal(false)} onResult={real_} onGo={() => setTimeout(() => go(), 60)} />}
   </div>
 }
 /** Con medidas reales, compara el ancho de la prenda con el cuerpo. */

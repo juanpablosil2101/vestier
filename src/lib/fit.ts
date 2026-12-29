@@ -133,6 +133,8 @@ const boxPairs = (k: Keys, c: P2, w: number, h: number, rot = 0): Pair[] => {
   const co = Math.cos(rot), si = Math.sin(rot)
   return ([[0, 0], [1, 0], [0, 1], [1, 1]] as P2[]).map(([x, y]) => { const dx = (x - .5) * w, dy = (y - .5) * h; return [[x * k.w, y * k.h], [c[0] + dx * co - dy * si, c[1] + dx * si + dy * co]] })
 }
+/** Sin medidas reales, la prenda es de tu talla: lo que sobra del cuerpo se recoge y conserva solo parte de su holgura. */
+const snug = (v: number, body: number, k = .35) => v <= body ? body : body + (v - body) * k
 export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: number; ease?: number } = {}): Pair[] {
   const out: Pair[] = [], ease = opt.ease ?? 1
   const real = (gw: number) => opt.cm && opt.ppc ? opt.cm * opt.ppc / gw : 0
@@ -158,7 +160,7 @@ export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: nu
       for (const i of [0, 1]) out.push([k.neck[i], add(add(b.sc, b.u, (i ? 1 : -1) * half), b.n, -up)])
     }
     if (k.mid) for (const i of [0, 1] as const) {
-      const wide = (p: P2, f: number) => add(add(C, b.u, (i ? 1 : -1) * Math.max(Math.abs((p[0] - gs[0]) * s), b.bw * f)), b.n, (p[1] - gs[1]) * sy + drop)
+      const wide = (p: P2, f: number) => add(add(C, b.u, (i ? 1 : -1) * (opt.cm ? Math.max(Math.abs((p[0] - gs[0]) * s), b.bw * f) : snug(Math.abs((p[0] - gs[0]) * s), b.bw * f, .6))), b.n, (p[1] - gs[1]) * sy + drop)
       out.push([k.mid[i], wide(k.mid[i], k.kind === 'dress' ? .53 : .45)])
       const hi = out.findIndex(o => o[0] === k.hem![i]); if (k.kind === 'top') out[hi][1] = wide(k.hem[i], .52)
     }
@@ -237,7 +239,7 @@ export function dress(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: numb
       const full = dist(c0, kn) + dist(kn, an), reach = Lg * s > full * .7 ? 1.03 : Lg * s / full
       parts.push(grid(k, (c, r) => {
         const [I, O] = pick(st, r), q = r * reach, e = .01, p = bez(c0, kn, an, q), p2 = bez(c0, kn, an, q + e), t = unit(sub(p2, p)), nn: P2 = [t[1] * sg, -t[0] * sg]
-        const half = Math.max(dist(I, O) * s, b.bw * (.5 - .27 * smooth(q * 1.05))) / 2, j = smooth(r / .16), c1 = c * 1.03 - .03
+        const lo = b.bw * (.49 - .27 * smooth(q * 1.05)), half = (opt.cm ? Math.max(dist(I, O) * s, lo) : snug(dist(I, O) * s, lo, .55)) / 2, j = smooth(r / .16), c1 = c * 1.03 - .03
         return { s: mixp(I, O, c1), d: mixp(mixp(cr, o0, c1), add(p, nn, (c1 * 2 - 1) * half), j) }
       }))
     })
@@ -257,7 +259,7 @@ export function dress(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: numb
         const a = along(pl, r * total), z = along(pl, r * total + b.sw * .12), y = along(pl, Math.max(0, r * total - b.sw * .12)), t = unit(sub(z.p, y.p)) // tangente suavizada en el codo
         const p = mixp(a.p, mixp(z.p, y.p, .5), .5)
         let nn: P2 = [-t[1], t[0]]; if ((nn[0] * b.u[0] + nn[1] * b.u[1]) * sg < 0) nn = [-nn[0], -nn[1]]
-        const wd = Math.abs((O[0] - I[0]) * gd[1] - (O[1] - I[1]) * gd[0]) * s, half = Math.max(wd, b.sw * (long ? .4 - .19 * r : .37)) / 2
+        const wd = Math.abs((O[0] - I[0]) * gd[1] - (O[1] - I[1]) * gd[0]) * s, half = (opt.cm ? Math.max(wd, b.sw * (long ? .4 - .19 * r : .37)) : snug(wd, b.sw * (long ? .4 - .18 * r : .34), .4)) / 2
         return { s: src, d: mixp(mixp(I0, O0, c1), add(p, nn, (c1 * 2 - 1) * half), smooth(r / .42)) }
       }))
     })

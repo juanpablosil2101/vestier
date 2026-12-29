@@ -19,7 +19,7 @@ export function PhotoSheet({ onClose, start }: { onClose: () => void; start?: st
   useEffect(() => { import('../lib/vision').then(v => v.warm()).catch(() => { }) }, [])
   if (p?.face) return <Sheet title="Así te ves en el espejo" onClose={onClose} wide><Avatar p={p} notes={notes} onBack={() => { setEd(''); setNotes([]) }} onDone={() => { onClose(); scrollTo({ top: 0, behavior: 'smooth' }) }} /></Sheet>
   return <Sheet title="Tú en el espejo" onClose={onClose}>
-    <p>Sirve una selfie o una foto de cuerpo entero. Con la selfie armo tu cuerpo a escala; con el cuerpo entero, la talla es más fiel.</p>
+    <Guide />
     <div className="row"><FileBtn className="btn main" onFiles={add}><Images size={18} />Elegir foto</FileBtn><FileBtn capture="user" onFiles={add}><Camera size={18} />Tomar selfie</FileBtn></div>
     <p className="hint">Al subirla confirmas que eres tú o tienes permiso, y que la persona es mayor de edad. La foto se procesa en tu dispositivo.</p>
     {msg && <div className="wait" role="status"><p>{msg}</p><div className="tape-load" /></div>}
@@ -28,6 +28,11 @@ export function PhotoSheet({ onClose, start }: { onClose: () => void; start?: st
     <div className="photos">{allPhotos(s).map(x => <div key={x.id} className={x.id === s.photoId ? 'ph-i on' : 'ph-i'}><button onClick={async () => { (await P()).choose(x); onClose() }}><Pic x={x} alt={x.name} /><span>{x.demo ? x.name + ' (muestra)' : x.name}</span></button>{x.face && <button className="link" onClick={async () => { (await P()).choose(x); setEd(x.id) }}>Ajustar</button>}{!x.demo && <button className="link" onClick={() => sure === x.id ? remove('photos', x.id) : setSure(x.id)}>{sure === x.id ? 'Confirmar borrado' : 'Borrar'}</button>}</div>)}</div>
     <p className="hint">Los modelos de muestra son personas ficticias creadas con IA.</p>
   </Sheet>
+}
+/** Cómo tomar la foto que mejor funciona. */
+function Guide() {
+  return <div className="guide"><svg viewBox="0 0 90 120" role="img" aria-label="Persona de frente, de cuerpo entero, con los brazos un poco separados"><rect x="1" y="1" width="88" height="118" rx="10" /><path d="M45 12a8 8 0 0 1 8 8c0 5-3 9-8 9s-8-4-8-9a8 8 0 0 1 8-8zM36 33h18c5 0 8 3 9 7l7 25-4 1-9-20v18l3 44h-7l-6-40h-4l-6 40h-7l3-44V46l-9 20-4-1 7-25c1-4 4-7 9-7z" /></svg>
+    <div><p><b>La foto ideal es de cuerpo entero.</b> Es la que da tus proporciones reales.</p><ul><li>De frente, de la cabeza a los pies, brazos un poco separados.</li><li>Ropa deportiva ceñida: camiseta y licra o jogger ajustado. No hace falta ropa interior, y el filtro de la IA puede rechazarla.</li><li>Celular vertical a la altura de la cintura, a unos 3 metros. Pared lisa y luz de frente.</li></ul><p className="hint">También sirve una selfie: la IA arma un cuerpo aproximado.</p></div></div>
 }
 /** Ajuste del avatar: silueta, contextura, nombre, lectura en JSON y mejora con IA. */
 function Avatar({ p, notes, onBack, onDone }: { p: Photo; notes: string[]; onBack: () => void; onDone: () => void }) {
@@ -65,12 +70,13 @@ function Enhance({ p }: { p: Photo }) {
     const t = bodyPrompt(face); setText(t); return { ...x, t }
   }
   const take = (img: Blob) => run('Midiendo la foto mejorada', async () => { await (await P()).adoptAI(p, img, setMsg); toast('Tu versión mejorada ya está en el espejo') })
-  return <details className="read enh"><summary><Sparkles size={17} />Mejorar con IA</summary>
-    <p>Gemini convierte el montaje en una foto natural de cuerpo entero, con tu rostro, tu pelo y tu tono de piel.</p>
-    <label className="ck consent"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} />Entiendo que mi selfie se envía a Gemini, y tengo permiso de quien aparece.</label>
+  return <details className="read enh" open={p.avatar !== 'ia'}><summary><Sparkles size={17} />Crear mi cuerpo con IA</summary>
+    <p>Convierte el montaje en una foto natural de cuerpo entero, con la cabeza en proporción y tu rostro, pelo y tono de piel.</p>
+    <label className="ck consent"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} />Entiendo que la selfie se envía a la IA que elija (FLUX en Hugging Face o Gemini), y que quien aparece es mayor de edad y está de acuerdo.</label>
     {msg && <div className="wait" role="status"><p>{msg}</p><div className="tape-load" /></div>}
     {err && <p className="warn" role="alert">{err}</p>}
-    {!text ? <button className="btn main" disabled={!ok || !!msg} onClick={() => run('Preparando la lámina', async () => { await prep() })}>Con mi app de Gemini, sin costo extra</button> : <ol className="steps">
+    <button className="btn main" disabled={!ok || !!msg} onClick={() => run('Preparando tu selfie', async () => { await (await P()).bodyAI(p, setMsg); toast('Tu cuerpo ya está en el espejo') })}>Crear gratis</button>
+    {!text ? <button className="btn sm" disabled={!ok || !!msg} onClick={() => run('Preparando la lámina', async () => { await prep() })}>Con mi app de Gemini, sin costo extra</button> : <ol className="steps">
       <li><button className="btn sm" onClick={async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png(b!.board) })]); toast('Lámina copiada') } catch { save(b!.board, 'vestier-avatar.jpg'); toast('Descargué la lámina') } }}><Copy size={16} />1. Copiar la lámina</button> <button className="btn sm" onClick={() => save(b!.board, 'vestier-avatar.jpg')} aria-label="Descargar la lámina"><Download size={16} /></button></li>
       <li><button className="btn sm" onClick={() => navigator.clipboard.writeText(text).then(() => toast('Instrucciones copiadas'), fail)}><Copy size={16} />2. Copiar las instrucciones</button></li>
       <li><a className="btn sm" href="https://gemini.google.com/app" target="_blank" rel="noreferrer"><ExternalLink size={16} />3. Abrir Gemini, pegar ambas y enviar</a></li>

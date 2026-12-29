@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Copy, Download, ExternalLink, Share2, Upload } from 'lucide-react'
 import { b64, canvas, ctx, loadImg, save, toBlob } from '../lib/img'
 import { hasKey, realTryOn } from '../lib/gemini'
-import { fashnCan } from '../lib/fashn'
+import { agree, agreed } from '../lib/vestir'
 import { IMAGE_USD } from '../lib/config'
-import { currentPhoto, getState, patch, urlOf } from '../lib/store'
+import { getState, patch, urlOf } from '../lib/store'
 import { wornItems } from '../lib/wear'
 import type { Item } from '../lib/types'
-import { overlay, type StageApi } from './Stage'
+import { type StageApi } from './Stage'
 import { FileBtn, Sheet, fail, toast } from './bits'
 void b64
 /** Las prendas se envían en JPG sobre blanco para no perder el recorte. */
@@ -20,20 +20,23 @@ async function board(person: Blob, items: Item[]): Promise<Blob> {
   return toBlob(c, 'image/jpeg', .93)
 }
 const boardPrompt = (items: Item[]) => `En la imagen, a la izquierda está la persona y a la derecha sus prendas reales: ${items.map(i => i.name).join(', ')}. Genera UNA fotografía vertical 3:4 de esa misma persona de cuerpo entero con TODAS esas prendas puestas, reemplazando la ropa que lleva, con caída, talla y sombras naturales. Conserva exactamente color, estampado y detalles de cada prenda. Mantén intactos rostro, tono de piel, pelo, proporciones, pose, fondo e iluminación. No incluyas las prendas sueltas ni texto.`
-export function Realistic({ stage, onClose, onResult }: { stage: StageApi; onClose: () => void; onResult: (b: Blob) => void }) {
-  const items = wornItems(getState()), [st, setSt] = useState(''), [ok, setOk] = useState(false), [mine, setMine] = useState<{ b: Blob; copied?: string } | null>(null), demo = items.filter(fashnCan)
+export function Realistic({ stage, onClose, onResult, onGo }: { stage: StageApi; onClose: () => void; onResult: (b: Blob) => void; onGo: () => void }) {
+  const items = wornItems(getState()), [st, setSt] = useState(''), [ok, setOk] = useState(agreed), [mine, setMine] = useState<{ b: Blob; copied?: string } | null>(null)
   const run = async (f: () => Promise<Blob>) => { try { const b = await f(); setSt(''); onResult(b) } catch (e) { setSt(''); fail(e) } }
   const packs = () => Promise.all(items.map(async i => ({ item: i, blob: await flat(i) })))
   const prompt = boardPrompt(items)
   const share = async () => { if (!mine) return; const f = new File([mine.b], 'vestier.jpg', { type: 'image/jpeg' }); try { await navigator.clipboard?.writeText(prompt).catch(() => { }); await navigator.share({ files: [f], text: prompt }) } catch (e) { if ((e as Error).name !== 'AbortError') fail(e) } }
   const canShare = !!navigator.canShare?.({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] })
-  if (!items.length) return <Sheet title="Verlo como foto real" onClose={onClose}><p>Ponte al menos una prenda y vuelve a abrir esta opción.</p></Sheet>
-  return <Sheet title="Verlo como foto real" onClose={onClose}>
+  if (!items.length) return <Sheet title="Verme vestido de verdad" onClose={onClose}><p>Ponte al menos una prenda y vuelve a abrir esta opción.</p></Sheet>
+  return <Sheet title="Verme vestido de verdad" onClose={onClose}>
     {st ? <div className="wait" role="status"><div className="tape-load" /><p>{st}</p><p className="hint">Puede tardar un minuto. No cierres esta pantalla.</p></div> : <>
-      <p>El espejo es inmediato y aproximado. Aquí una IA genera la foto con pliegues y sombras reales. Es una simulación: la talla y la caída pueden variar.</p>
-      <label className="ck consent"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} />Entiendo que mi foto y las prendas se envían al servicio que elija, y tengo permiso de quien aparece.</label>
+      <p>Una IA vuelve a fotografiarte con toda la ropa puesta: ajustada a tu cuerpo, con pliegues y sombras reales. Es una simulación, así que la talla y la caída pueden variar.</p>
+      <label className="ck consent"><input type="checkbox" checked={ok} onChange={e => { setOk(e.target.checked); agree(e.target.checked) }} />Soy mayor de edad o tengo permiso de quien aparece, que también lo es. Entiendo que la foto y las prendas se envían al servicio que elija.</label>
+      <section className="opt first"><h3>Espejo real, gratis</h3><p>Todo el conjunto en una pasada, con calzado y accesorios. Se envía a FLUX, de Black Forest Labs, en Hugging Face. Tiene un cupo diario pequeño.</p>
+        <button className="btn main" disabled={!ok} onClick={() => { onClose(); onGo() }}>Vestirme</button>
+      </section>
       <section className="opt"><h3>Con mi app de Gemini</h3><p>Usa tu plan de Gemini, sin costo extra. Preparo una lámina y las instrucciones; tú traes el resultado.</p>
-        {!mine ? <button className="btn main" disabled={!ok} onClick={async () => { try { setMine({ b: await board(await stage.person(), items) }) } catch (e) { fail(e) } }}>Preparar lámina</button> : <ol className="steps">
+        {!mine ? <button className="btn" disabled={!ok} onClick={async () => { try { setMine({ b: await board(await stage.person(), items) }) } catch (e) { fail(e) } }}>Preparar lámina</button> : <ol className="steps">
           {canShare && <li><button className="btn" onClick={share}><Share2 size={17} />Compartir con Gemini</button></li>}
           <li><button className="btn" onClick={async () => { try { const png = await loadImg(URL.createObjectURL(mine.b)).then(i => { const c = canvas(i.width, i.height); ctx(c).drawImage(i, 0, 0); return toBlob(c, 'image/png') }); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); setMine({ ...mine, copied: 'img' }); toast('Lámina copiada. Pégala en Gemini.') } catch { save(mine.b, 'vestier-lamina.jpg'); toast('Descargué la lámina para que la adjuntes.') } }}><Copy size={17} />1. Copiar la lámina</button></li>
           <li><a className="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener"><ExternalLink size={17} />2. Abrir Gemini y pegarla</a></li>
@@ -43,9 +46,6 @@ export function Realistic({ stage, onClose, onResult }: { stage: StageApi; onClo
       </section>
       <section className="opt"><h3>Automático con Gemini</h3><p>Un toque. Cerca de US${(IMAGE_USD + .006).toFixed(2).replace('.', ',')} por foto, que puedes cubrir con los US$10 mensuales de Google AI Pro.</p>
         {hasKey() ? <button className="btn" disabled={!ok} onClick={() => { setSt('Gemini está vistiendo tu foto'); run(async () => realTryOn(await stage.person(), await packs())) }}>Generar con mi clave</button> : <button className="btn" onClick={() => { onClose(); patch({ view: 'ajustes' }) }}>Configurar mi clave</button>}
-      </section>
-      <section className="opt"><h3>Gratis con FASHN</h3><p>Modelo abierto en Hugging Face, con cupo pequeño: sin cuenta alcanza para unas dos prendas al día. Tarda cerca de 20 segundos por prenda. El calzado y los accesorios se agregan con el espejo.</p>
-        <button className="btn" disabled={!ok || !demo.length} onClick={() => { setSt('Conectando con el servicio gratuito'); run(async () => { const b = await (await import('../lib/fashn')).fashn(await stage.person(), await packs(), setSt); setSt('Agregando calzado y accesorios'); return overlay(b, currentPhoto(getState()), items.filter(i => !fashnCan(i))) }) }}>{demo.length ? `Generar ${demo.length === 1 ? 'la prenda' : demo.length + ' prendas'}` : 'No hay ropa compatible puesta'}</button>
       </section></>}
   </Sheet>
 }

@@ -17,4 +17,8 @@ export const MODELS = {
 export const GEMINI_TEXT = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash']
 export const GEMINI_IMAGE = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image']
 export const IMAGE_USD = 0.034
-export const FASHN_SPACE = 'fashn-ai/fashn-vton-1.5'
+/** Espacios oficiales de Black Forest Labs: gratuitos, con cupo y con filtro de contenido fijo. Se prueban en orden. */
+export const SPACES = [
+  { id: 'black-forest-labs/flux-3-image-klein', api: '/generate', mode: 'Distilled (16 steps)', steps: 14, max: 1216, upsample: true },
+  { id: 'black-forest-labs/FLUX.2-klein-4B', api: '/infer', mode: 'Distilled (4 steps)', steps: 4, max: 1024, upsample: false },
+]
