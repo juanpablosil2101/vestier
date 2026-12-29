@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { gsap } from 'gsap'
-import { Mirror, type Layer } from '../lib/gl'
+import { Mirror } from '../lib/gl'
+import { Mirror2D, hasWebGL2, type Layer2 as Layer } from '../lib/cpu'
 import { analyze, body, dress, pxPerCm, type Body, type Keys } from '../lib/fit'
 import { ctx, loadImg, resize, toBlob } from '../lib/img'
 import { ADJ0, LAYER, type Adj, type Item, type Photo } from '../lib/types'
@@ -16,7 +17,7 @@ const prep = (i: Item) => { const k = i.id + ':' + i.updatedAt + ':' + i.cat; le
 
 export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageApi>; sel: string | null; onSel: (id: string | null) => void; live: boolean; onLiveError: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), cur = useRef<CurtainApi>(null)
-  const M = useRef<Mirror | null>(null), B = useRef<Body | null>(null), E = useRef(new Map<string, Entry>()), dirty = useRef(true), src = useRef<HTMLCanvasElement | null>(null)
+  const M = useRef<any>(null) as React.RefObject<Mirror2D | null>, B = useRef<Body | null>(null), E = useRef(new Map<string, Entry>()), dirty = useRef(true), src = useRef<HTMLCanvasElement | null>(null)
   const photo = useStore(currentPhoto), worn = useStore(s => s.worn), items = useStore(s => s.items), adj = useStore(s => s.adj), h = useStore(s => s.profile.heightCm)
   const [ratio, setRatio] = useState(photo.w / photo.h), [busy, setBusy] = useState(true), [err, setErr] = useState('')
   const liveRef = useRef(live); liveRef.current = live
@@ -26,7 +27,7 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
     e.layer.parts = dress(e.keys, b, e.item.cat, { cm: e.item.widthCm, ppc: pxPerCm(b, getState().profile.heightCm) }, a && { ...a, dx: a.dx * m.W, dy: a.dy * m.W }); dirty.current = true
   }
   useEffect(() => { // arranque y bucle de dibujo (solo pinta si algo cambió)
-    try { M.current = new Mirror(cv.current!) } catch (e) { setErr((e as Error).message); return }
+    try { M.current = (hasWebGL2() && !new URLSearchParams(location.search).has('cpu') ? new Mirror(cv.current!) : new Mirror2D(cv.current!)) as Mirror2D } catch (e) { setErr((e as Error).message); return }
     const tick = () => { if (dirty.current) { dirty.current = false; M.current!.render() } }
     gsap.ticker.add(tick)
     const lost = (e: Event) => { e.preventDefault(); setErr('El espejo se quedó sin memoria gráfica. Recarga la página.') }; cv.current!.addEventListener('webglcontextlost', lost)
@@ -51,7 +52,7 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
     E.current.forEach((e, id) => {
       const i = want.get(id); if (i && i.updatedAt === e.ver) return
       E.current.delete(id); gsap.killTweensOf(e.layer)
-      gsap.to(e.layer, { p: .0, a: 0, duration: calm() ? 0 : .32, ease: 'power2.in', onUpdate: () => { dirty.current = true }, onComplete: () => { m.layers = m.layers.filter(l => l !== e.layer); m.free(e.layer.tex); dirty.current = true } })
+      gsap.to(e.layer, { p: .0, a: 0, duration: calm() ? 0 : .32, ease: 'power2.in', onUpdate: () => { dirty.current = true }, onComplete: () => { m.layers = m.layers.filter((l: Layer) => l !== e.layer); m.free(e.layer.tex); dirty.current = true } })
     })
     let n = 0
     want.forEach(async (i, id) => {
@@ -72,7 +73,7 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
       st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } }, audio: false }).catch(() => { throw new Error('No hay permiso para usar la cámara. Actívalo en el candado de la barra de direcciones.') })
       if (!on) return st.getTracks().forEach(t => t.stop())
       v.srcObject = st; await v.play(); const { poser, toPose } = await import('../lib/vision'), P = await poser('VIDEO'); if (!on) return
-      m.size(v.videoWidth, v.videoHeight); setRatio(v.videoWidth / v.videoHeight); m.free(m.photo); m.photo = m.tex(v, undefined, false); m.hasMask = false; setBusy(false)
+      m.size(v.videoWidth, v.videoHeight); setRatio(v.videoWidth / v.videoHeight); m.free(m.photo); m.photo = m.tex(v, undefined, false); m.hasMask = false; m.live = true; setBusy(false)
       let sm: { x: number; y: number; v: number }[] | null = null, last = -1
       const loop = () => {
         if (!on) return; raf = requestAnimationFrame(loop); if (v.currentTime === last) return; last = v.currentTime
@@ -81,7 +82,7 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
         m.layers.forEach(y => { y.a = l ? 1 : 0 }); dirty.current = true
       }; loop()
     })().catch(e => { if (on) { fail(e); onLiveError() } })
-    return () => { on = false; cancelAnimationFrame(raf); st?.getTracks().forEach(t => t.stop()); m.layers.forEach(y => { y.a = 1 }) }
+    return () => { on = false; cancelAnimationFrame(raf); st?.getTracks().forEach(t => t.stop()); m.live = false; m.layers.forEach(y => { y.a = 1 }) }
   }, [live])
   useImperativeHandle(ref, () => ({ snap: () => M.current!.blob(), person: () => toBlob(resize(src.current!, 1280), 'image/jpeg', .92), curtain: { open: () => cur.current!.open(), close: () => cur.current!.close() } }), [])
 
