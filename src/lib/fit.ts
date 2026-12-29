@@ -260,8 +260,8 @@ export function dress(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: numb
     const E = k.edge!, sec = k.sleeve
     const side = (i: 0 | 1, y: number) => { // borde del torso: silueta donde hay hueco, línea de la sisa donde la manga va pegada
       const sl = sec[i]; if (!sl) return i ? k.w : 0
-      const f = Math.min(39.99, y / k.h * 40), n = Math.floor(f), e = E[n][i] + (E[n + 1][i] - E[n][i]) * (f - n), ov = k.w * .012 * (i ? 1 : -1)
-      return y >= sl.y0 + 2 ? e + ov * .4 : k.arm![i][0] + ov
+      const f = Math.min(39.99, y / k.h * 40), n = Math.floor(f), e = E[n][i] + (E[n + 1][i] - E[n][i]) * (f - n), a0 = k.arm![i][1], tp = Math.max(0, Math.min(1, (y - a0) / Math.max(1, sl.y0 - a0))), ov = k.w * .012 * (1 - tp * .8) * (i ? 1 : -1)
+      return y >= sl.y0 + 2 ? e + ov : k.arm![i][0] + ov
     }
     parts.push(grid(k, (c, r) => { const y = r * k.h, l = side(0, y), q = side(1, y), s: P2 = [l + (q - l) * c, y]; return { s, d: F(...s) } }))
   } else parts.push(grid(k, (c, r) => { const s: P2 = [c * k.w, r * k.h]; return { s, d: F(...s) } }))
