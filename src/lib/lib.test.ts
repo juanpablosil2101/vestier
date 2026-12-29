@@ -39,7 +39,6 @@ describe('combinaciones', () => {
 })
 
 import { possible, rate } from './outfits'
-import { DEMO_ITEMS } from './demo'
 describe('lectura del look', () => {
   const g = (...n: string[]) => n.map(x => DEMO_ITEMS.find(i => i.id === 'demo-' + x)!)
   it('puntúa un conjunto completo y calla si falta algo', () => { const r = rate(g('camiseta-blanca', 'jean-indigo', 'tenis-blancos'), { avoid: [], updatedAt: 0 })!; expect(r.score).toBeGreaterThan(60); expect(r.from).toBeLessThanOrEqual(r.to); expect(rate(g('camiseta-blanca'), { avoid: [], updatedAt: 0 })).toBeNull(); expect(rate([], { avoid: [], updatedAt: 0 })).toBeNull() })
