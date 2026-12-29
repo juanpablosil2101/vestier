@@ -1,6 +1,5 @@
 import { canvas, ctx, resize } from './img'
 import { hue, chroma, rgbToLab } from './color'
-import { MODELS } from './config'
 import type { Cat } from './types'
 /** Recorte de prenda. 1) si ya trae transparencia, se respeta; 2) fondo liso: relleno desde los bordes en Lab; 3) fondo complejo: BiRefNet (IA en el navegador). */
 export interface Cut { cv: HTMLCanvasElement; how: 'alfa' | 'liso' | 'ia'; quality: number }
@@ -29,8 +28,18 @@ export function floodCut(src: HTMLCanvasElement, tol = 12): HTMLCanvasElement {
       if (step < tol * .42 && dm(j) < tol * 2.4 || dm(j) < tol * .8) push(j)
     }
   }
-  const al = new Float32Array(N); for (let i = 0; i < N; i++) al[i] = bg[i] ? 0 : 1
+  const al = close(bg, w, h, Math.max(2, Math.round(Math.max(w, h) * .0055)))
   apply(im, feather(al, w, h)); g.putImageData(im, 0, 0); return out
+}
+/** Cierre morfológico: tapa filtraciones finas (costuras, cierres) sin unir las mangas al torso. */
+function close(bg: Uint8Array, w: number, h: number, r: number): Float32Array {
+  const pass = (a: Uint8Array, want: number) => { // want=1 dilata la prenda, want=0 la erosiona
+    const t = new Uint8Array(a.length), o = new Uint8Array(a.length)
+    const line = (src: Uint8Array, dst: Uint8Array, s0: number, st: number, n: number) => { let far = -1e9; for (let i = 0; i < n; i++) { if (src[s0 + i * st] === want) far = i; dst[s0 + i * st] = i - far <= r ? want : 1 - want } far = 1e9; for (let i = n - 1; i >= 0; i--) { if (src[s0 + i * st] === want) far = i; if (far - i <= r) dst[s0 + i * st] = want } }
+    for (let y = 0; y < h; y++) line(a, t, y * w, 1, w); for (let x = 0; x < w; x++) line(t, o, x, w, h); return o
+  }
+  const f = new Uint8Array(bg.length); for (let i = 0; i < f.length; i++) f[i] = bg[i] ? 0 : 1
+  const c = pass(pass(f, 1), 0), out = new Float32Array(f.length); for (let i = 0; i < f.length; i++) out[i] = f[i] || c[i] ? 1 : 0; return out
 }
 function feather(a: Float32Array, w: number, h: number) { const t = new Float32Array(a.length), o = new Float32Array(a.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; t[i] = (a[i] * 2 + a[x ? i - 1 : i] + a[x < w - 1 ? i + 1 : i]) / 4 } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; o[i] = Math.max(0, Math.min(1, ((t[i] * 2 + t[y ? i - w : i] + t[y < h - 1 ? i + w : i]) / 4 - .35) / .6)) } return o }
 const apply = (im: ImageData, a: Float32Array) => { for (let i = 0; i < a.length; i++) im.data[i * 4 + 3] = Math.min(im.data[i * 4 + 3], a[i] * 255) }
@@ -48,24 +57,16 @@ export function trim(src: HTMLCanvasElement, minFrac = .012): { cv: HTMLCanvasEl
   g.putImageData(im, 0, 0); const p = 3, X = Math.max(0, x0 - p), Y = Math.max(0, y0 - p), W = Math.min(w, x1 + p) - X, H = Math.min(h, y1 + p) - Y
   const o = canvas(W, H); ctx(o).drawImage(src, X, Y, W, H, 0, 0, W, H); return { cv: o, cover: n / N }
 }
-let model: Promise<any> | null = null
-export const aiReady = () => !!model
 export const hasGPU = () => 'gpu' in navigator
-export async function aiCut(src: HTMLCanvasElement, onP?: (p: number, msg: string) => void): Promise<HTMLCanvasElement> {
-  const T = await import('@huggingface/transformers')
-  if (!model) model = (async () => {
-    const files = new Map<string, [number, number]>()
-    const progress_callback = (e: any) => { if (e.status === 'progress' && e.total) { files.set(e.file, [e.loaded, e.total]); let a = 0, b = 0; files.forEach(([x, y]) => { a += x; b += y }); onP?.(a / b, `Descargando el recortador IA (una sola vez): ${Math.round(a / 1e6)} de ${Math.round(b / 1e6)} MB`) } }
-    const o = { device: hasGPU() ? 'webgpu' : 'wasm', dtype: 'fp16', progress_callback } as const
-    const m = await T.AutoModel.from_pretrained(MODELS.birefnet, o as any).catch(e => { if (!hasGPU()) throw e; return T.AutoModel.from_pretrained(MODELS.birefnet, { ...o, device: 'wasm', dtype: 'fp32' } as any) })
-    return [m, await T.AutoProcessor.from_pretrained(MODELS.birefnet, {})]
-  })().catch(e => { model = null; throw e })
-  const [m, p] = await model; onP?.(1, 'Recortando con IA')
-  const im = await T.RawImage.fromCanvas(src), { pixel_values } = await p(im.rgb()), r = await m({ input_image: pixel_values }), o = r.output_image ?? Object.values(r)[0]
-  const mk = await T.RawImage.fromTensor(o[0].sigmoid().mul(255).to('uint8')).resize(src.width, src.height)
-  const out = canvas(src.width, src.height), g = ctx(out); g.drawImage(src, 0, 0); const D = g.getImageData(0, 0, out.width, out.height), ch = mk.channels
-  for (let i = 0; i < out.width * out.height; i++) D.data[i * 4 + 3] = mk.data[i * ch]
-  g.putImageData(D, 0, 0); return out
+let wk: Worker | null = null
+export function aiCut(src: HTMLCanvasElement, onP?: (p: number, msg: string) => void): Promise<HTMLCanvasElement> {
+  const w = wk ??= new Worker(new URL('./cut.worker.ts', import.meta.url), { type: 'module' })
+  return new Promise((ok, no) => {
+    const done = () => { w.removeEventListener('message', on); w.removeEventListener('error', er) }, er = (e: ErrorEvent) => { done(); w.terminate(); wk = null; no(new Error(e.message || 'El recortador se cerró.')) }
+    const on = (e: MessageEvent) => { const { a, p, m, e: x } = e.data; if (x) { done(); return no(new Error(x)) } if (!a) return onP?.(p, m); done(); const out = canvas(src.width, src.height), g = ctx(out); g.drawImage(src, 0, 0); const D = g.getImageData(0, 0, out.width, out.height); for (let i = 0; i < a.length; i++) D.data[i * 4 + 3] = a[i]; g.putImageData(D, 0, 0); ok(out) }
+    w.addEventListener('message', on); w.addEventListener('error', er)
+    const d = ctx(src).getImageData(0, 0, src.width, src.height).data; w.postMessage({ d, w: src.width, h: src.height })
+  })
 }
 export async function autoCut(src: HTMLCanvasElement, tol = 12): Promise<Cut> {
   const e = edgeStats(src)

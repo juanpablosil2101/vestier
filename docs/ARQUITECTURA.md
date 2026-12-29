@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  F[Foto de la prenda] --> R[Recorte: fondo liso o BiRefNet] --> K[Silueta y puntos clave]
+  F[Foto de la prenda] --> R[recorte: fondo liso, BiRefNet u ORMBG] --> K[Silueta y puntos clave]
   P[Foto de la persona] --> M[MediaPipe: postura y máscara] --> B[Medidas del cuerpo]
   K --> W[Despiece y malla] ; B --> W --> G[Espejo WebGL + GSAP]
   S[Selfie] --> T[Tono: Lab, ITA, Monk] --> O[Combinaciones]

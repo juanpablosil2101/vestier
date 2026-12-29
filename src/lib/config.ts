@@ -10,6 +10,7 @@ export const MODELS = {
   poseLite: MP + '/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
   selfie: MP + '/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
   poseLm: 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose_landmark_full.tflite',
+  ormbg: 'onnx-community/ormbg-ONNX',
   birefnet: 'onnx-community/BiRefNet_lite-ONNX',
 }
 export const GEMINI_TEXT = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash']
