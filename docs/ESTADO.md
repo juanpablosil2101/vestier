@@ -41,3 +41,8 @@ Para las tres últimas: `npx vite --port 5173` en otra ventana.
 1. Subir 15 a 30 prendas reales y anotar cuáles caen mal (agente `ajuste`).
 2. Probar en el iPhone: instalar, conectar Drive, selfie y modo en vivo.
 3. Activar los créditos de Google AI Pro si se quiere la foto real en un toque.
+
+## Cierre del 29-dic
+- Vestidos de tiras: el escote cae sobre el pecho y las tiras suben al hombro (`strap`, `bust` en `src/lib/fit.ts`).
+- Personas en columna para no tapar la cabeza. Sin tarjeta gráfica se omiten las sombras del 3D.
+- `tests/sync.mjs` espera a que termine cualquier sincronización en curso.

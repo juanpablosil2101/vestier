@@ -6,7 +6,7 @@ import type { Adj, Cat, P2, Pose } from './types'
  */
 export interface Keys {
   w: number; h: number; kind: 'top' | 'legs' | 'skirt' | 'dress' | 'pair' | 'box'
-  tip?: [P2, P2]; arm?: [P2, P2]; hem?: [P2, P2]; mid?: [P2, P2]; strap?: boolean
+  tip?: [P2, P2]; arm?: [P2, P2]; hem?: [P2, P2]; mid?: [P2, P2]; strap?: boolean; bust?: number
   sleeve?: [Sleeve | null, Sleeve | null]
   waist?: [P2, P2]; hip?: [P2, P2]; crotch?: P2
   leg?: Strip[]; neck?: [P2, P2]; edge?: [number, number][]
@@ -20,7 +20,7 @@ type Run = [number, number]
 export function analyze(a: Uint8ClampedArray, w: number, h: number, cat: Cat): Keys {
   const on = (x: number, y: number) => a[(y * w + x) * 4 + 3] > 110
   const minLen = Math.max(2, w * .018), minGap = Math.max(1, w * .008)
-  const rows: Run[][] = []
+  const rows: Run[][] = [], raw: Run[][] = [] // raw conserva hasta las tiras más finas
   for (let y = 0; y < h; y++) {
     const r: Run[] = []; let s = -1
     for (let x = 0; x <= w; x++) {
@@ -28,7 +28,7 @@ export function analyze(a: Uint8ClampedArray, w: number, h: number, cat: Cat): K
       if (v && s < 0) s = x
       if (!v && s >= 0) { if (r.length && s - r[r.length - 1][1] < minGap) r[r.length - 1][1] = x - 1; else r.push([s, x - 1]); s = -1 }
     }
-    rows.push(r.filter(q => q[1] - q[0] >= minLen))
+    raw.push(r); rows.push(r.filter(q => q[1] - q[0] >= minLen))
   }
   const topAt = (x: number) => { x = Math.max(0, Math.min(w - 1, Math.round(x))); for (let y = 0; y < h; y++) if (on(x, y)) return y; return 0 }
   const ext = (y: number): Run => { const r = rows[Math.max(0, Math.min(h - 1, Math.round(y)))]; return r.length ? [r[0][0], r[r.length - 1][1]] : [w * .1, w * .9] }
@@ -81,8 +81,10 @@ export function analyze(a: Uint8ClampedArray, w: number, h: number, cat: Cat): K
       sl[s] = { sec, y0 }
     }
     const hy = h * (dress ? .96 : .95), E = torso(hy), M = torso((armpit[0][1] + hy) / 2)
-    const first = rows.findIndex(r => r.length > 0), r2 = rows[Math.min(h - 1, first + Math.round(h * .03))]
-    const strap = !sl[0] && !sl[1] && r2.length === 2 && r2[0][1] - r2[0][0] < w * .16
+    const first = raw.findIndex(r => r.length > 0), top = raw.slice(first, first + Math.round(h * .07)), two = top.filter(r => r.length === 2 && r[0][1] - r[0][0] < w * .16 && r[1][1] - r[1][0] < w * .16 && r[1][0] - r[0][1] > w * .25), r2 = two[0]
+    const strap = !sl[0] && !sl[1] && two.length > top.length * .5
+    // dónde terminan las tiras y empieza el escote
+    let bust = first; if (strap) while (bust < h * .4 && !(rows[bust].length && rows[bust][0][1] - rows[bust][0][0] > w * .06)) bust++
     let tip: [P2, P2]
     if (strap) tip = [[(r2[0][0] + r2[0][1]) / 2, first], [(r2[1][0] + r2[1][1]) / 2, first]]
     else {
@@ -94,7 +96,7 @@ export function analyze(a: Uint8ClampedArray, w: number, h: number, cat: Cat): K
     const nc = (tip[0][0] + tip[1][0]) / 2, n0 = hi(tip[0][0], nc - w * .03), n1 = hi(nc + w * .03, tip[1][0]), nh = Math.max(w * .07, (n1[0] - n0[0]) / 2), ny = (topAt(nc - nh) + topAt(nc + nh)) / 2
     const neck: [P2, P2] | undefined = strap ? undefined : [[nc - nh, ny], [nc + nh, ny]]
     const edge: [number, number][] = Array.from({ length: 41 }, (_, i) => { const y = Math.min(h - 1, i / 40 * h), t = torso(rows[Math.round(y)].length ? y : hy); return [t[0], t[1]] })
-    return { ...base, kind: dress ? 'dress' : 'top', neck, edge, tip, arm: [armpit[0], armpit[1]], hem: [[E[0], hy], [E[1], hy]], mid: [[M[0], (armpit[0][1] + hy) / 2], [M[1], (armpit[0][1] + hy) / 2]], sleeve: [sl[0], sl[1]], strap }
+    return { ...base, kind: dress ? 'dress' : 'top', neck, edge, tip, arm: [armpit[0], armpit[1]], hem: [[E[0], hy], [E[1], hy]], mid: [[M[0], (armpit[0][1] + hy) / 2], [M[1], (armpit[0][1] + hy) / 2]], sleeve: [sl[0], sl[1]], strap, bust }
   }
   return { ...base, kind: 'box' }
 }
@@ -137,24 +139,26 @@ export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: nu
   if ((k.kind === 'top' || k.kind === 'dress') && k.tip && k.arm && k.hem) {
     const gs = mixp(k.tip[0], k.tip[1], .5), gw = Math.abs(k.tip[1][0] - k.tip[0][0]), gChest = Math.abs(k.arm[1][0] - k.arm[0][0])
     const over = cat === 'capa' ? 1.07 : 1
-    let s = k.strap ? b.sw * 1.06 / gChest : b.sw * 1.27 * over / gw
+    let s = k.strap ? b.sw * 1.07 / gChest : b.sw * 1.27 * over / gw
     s = (real(gChest) || s) * ease
     const C = add(b.sc, b.n, k.strap ? -b.sw * .02 : -b.sw * (cat === 'capa' ? .13 : .085))
     // el largo se modera para que un corte normal no quede ni recortado ni a la rodilla
     let sy = s; const L = (k.hem[0][1] - gs[1]) * s
     if (k.kind === 'top' && !opt.cm) sy = s * Math.max(.8, Math.min(1.28, Math.max(b.T * 1.24, Math.min(b.T * 1.54, L)) / L))
-    if (k.kind === 'dress' && b.legOk) sy = s * Math.min(1, (b.an[0][1] - C[1]) * 1.0 / L)
-    const m = (p: P2): P2 => add(add(C, b.u, (p[0] - gs[0]) * s), b.n, (p[1] - gs[1]) * sy)
+    if (k.kind === 'dress' && b.legOk) sy = s * Math.min(1, (b.an[0][1] - C[1] - (k.strap ? b.sw * .3 : 0)) / L)
+    // vestido de tiras: el escote cae sobre el pecho y las tiras suben hasta el hombro
+    const drop = k.strap ? b.sw * .2 - ((k.bust ?? 0) - gs[1]) * sy : 0, m = (p: P2): P2 => add(add(C, b.u, (p[0] - gs[0]) * s), b.n, (p[1] - gs[1]) * sy + drop)
     const tip: [P2, P2] = k.strap ? [add(m(k.tip[0]), b.u, 0), m(k.tip[1])] : [m(k.tip[0]), m(k.tip[1])]
     if (k.strap) for (const i of [0, 1]) tip[i] = add(add(b.sh[i], b.u, (i ? -1 : 1) * b.sw * .2), b.n, -b.sw * .1)
     out.push([k.tip[0], tip[0]], [k.tip[1], tip[1]], [k.arm[0], m(k.arm[0])], [k.arm[1], m(k.arm[1])], [k.hem[0], m(k.hem[0])], [k.hem[1], m(k.hem[1])])
+    if (k.strap && k.bust) for (const i of [0, 1]) { const p: P2 = [k.tip[i][0], k.bust], q = m(p); out.push([p, mixp(add(add(b.sc, b.u, (i ? 1 : -1) * b.sw * .34), b.n, b.sw * .2), q, .25)]) }
     if (k.neck) {
       const rise = (gs[1] - (k.neck[0][1] + k.neck[1][1]) / 2) * s, up = b.sw * (rise > b.sw * .42 ? .44 : Math.max(cat === 'capa' ? .32 : .25, Math.min(cat === 'capa' ? .35 : .29, rise / b.sw)))
       const half = Math.max(b.sw * (cat === 'capa' ? .23 : .17), Math.min(b.sw * .27, Math.abs(k.neck[1][0] - k.neck[0][0]) * s / 2))
       for (const i of [0, 1]) out.push([k.neck[i], add(add(b.sc, b.u, (i ? 1 : -1) * half), b.n, -up)])
     }
     if (k.mid) for (const i of [0, 1] as const) {
-      const wide = (p: P2, f: number) => add(add(C, b.u, (i ? 1 : -1) * Math.max(Math.abs((p[0] - gs[0]) * s), b.bw * f)), b.n, (p[1] - gs[1]) * sy)
+      const wide = (p: P2, f: number) => add(add(C, b.u, (i ? 1 : -1) * Math.max(Math.abs((p[0] - gs[0]) * s), b.bw * f)), b.n, (p[1] - gs[1]) * sy + drop)
       out.push([k.mid[i], wide(k.mid[i], k.kind === 'dress' ? .53 : .45)])
       const hi = out.findIndex(o => o[0] === k.hem![i]); if (k.kind === 'top') out[hi][1] = wide(k.hem[i], .52)
     }
