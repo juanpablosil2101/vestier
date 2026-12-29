@@ -27,8 +27,9 @@ async function json<T>(parts: object[], schema: object): Promise<T> {
 function friendly(e: Error) { const c = (e as GErr).code; return new Error(c === 429 ? 'Se acabó la cuota de Gemini por ahora. Inténtalo más tarde.' : c === 400 && /key/i.test(e.message) || c === 401 || c === 403 ? 'Google rechazó la clave de Gemini. Revísala en Ajustes.' : e.message) }
 export interface Tag { nombre: string; categoria: Cat; formalidad: number; abrigo: number; estampado: boolean }
 export async function tagItem(img: Blob): Promise<Tag> {
-  return json<Tag>([{ inlineData: { mimeType: img.type, data: await b64(img) } }, { text: `Eres catalogador de moda. Describe SOLO la prenda principal en español de Colombia. nombre: corto y concreto (tipo, color, corte o tejido), sin marcas. categoria: una de ${CATS.map(c => `${c.id} (${c.label})`).join(', ')}. formalidad 1 deportivo, 2 casual, 3 smart casual, 4 formal, 5 gala. abrigo 0 fresco a 3 muy abrigado. estampado: true si tiene patrón visible.` }],
+  const t = await json<Tag>([{ inlineData: { mimeType: img.type, data: await b64(img) } }, { text: `Eres catalogador de moda. Describe SOLO la prenda principal en español de Colombia. nombre: corto y concreto (tipo, color, corte o tejido), sin marcas. categoria: una de ${CATS.map(c => `${c.id} (${c.label})`).join(', ')}. formalidad 1 deportivo, 2 casual, 3 smart casual, 4 formal, 5 gala. abrigo 0 fresco a 3 muy abrigado. estampado: true si tiene patrón visible.` }],
     { type: 'OBJECT', properties: { nombre: { type: 'STRING' }, categoria: { type: 'STRING', enum: CATS.map(c => c.id) }, formalidad: { type: 'INTEGER' }, abrigo: { type: 'INTEGER' }, estampado: { type: 'BOOLEAN' } }, required: ['nombre', 'categoria', 'formalidad', 'abrigo', 'estampado'] })
+  return { ...t, nombre: t.nombre.charAt(0).toUpperCase() + t.nombre.slice(1) }
 }
 export interface Advice { outfits: { ids: string[]; razon: string; cambio: string }[]; falta: string }
 export async function stylist(ask: string, items: Item[], p: Profile, temp?: number): Promise<Advice> {

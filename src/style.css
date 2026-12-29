@@ -22,6 +22,7 @@
   --s1:#a9c0d8;--s2:#c6d6e6;--s3:#e9e4e2;--s4:#f6dcc6;--l1:#c3cedb;--l2:#a5b5c8;--l3:#8397b0;--rim:rgba(255,255,255,.5);--lamp:#ffd9a0;color-scheme:light}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{background:#1c1226;-webkit-text-size-adjust:100%}html[data-tema=claro]{background:#a9c0d8}
+html,.sheet{scrollbar-width:thin;scrollbar-color:var(--ink3) transparent}
 body{font:400 var(--body)/1.5 'Inter Variable',Inter,-apple-system,system-ui,sans-serif;color:var(--ink);letter-spacing:-.006em;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
 button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
@@ -155,7 +156,7 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:2
 .banner{position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 clamp(16px,3vw,48px);padding:16px 24px;border-radius:24px;border-color:var(--acc)}.banner p{flex:1;min-width:240px;font-weight:600}
 /* equipos sin tarjeta gráfica: mismo aspecto, sin desenfoque en vivo */
 [data-lite] .glass,[data-lite] nav,[data-lite] .pill,[data-lite] .hero .chips,[data-lite] .sheet,[data-lite] .sheet::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
-[data-lite]{--glass:rgba(44,30,62,.8)}[data-lite][data-tema=claro]{--glass:rgba(246,249,253,.84)}
+[data-lite]{--glass:rgba(48,33,67,.84);--glass2:rgba(34,23,51,.985)}[data-lite][data-tema=claro]{--glass:rgba(246,249,253,.86);--glass2:rgba(250,252,255,.985)}[data-lite] .scene svg{filter:blur(3px)}
 /* tableta */
 @media(max-width:1180px) and (min-width:901px){.pill span{display:none}nav button{padding:0 12px}}
 /* celular */

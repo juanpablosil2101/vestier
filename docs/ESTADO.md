@@ -3,27 +3,28 @@
 **Publicada:** https://juanpablosil2101.github.io/vestier/
 **Código:** https://github.com/juanpablosil2101/vestier (cada push a `main` publica solo)
 **Google Cloud:** proyecto `vestier-519203`, sin facturación. Drive API y Picker API activas. OAuth en producción con `drive.file`.
+**Diseño:** sistema translúcido en bloques, el mismo de la app de New York. Tema oscuro y claro.
 
 ## Probado en el sitio publicado (Chrome en Windows, sin aceleración gráfica)
-- Foto de cuerpo entero (persona ficticia): postura, máscara y ropa puesta.
-- Dos prendas subidas y recortadas, una sobre fondo con textura.
+- Foto de cuerpo entero (persona ficticia): vestida en 6 segundos.
+- Espejo en vivo con cámara simulada: la ropa sigue a la persona.
+- Recorte con IA sobre fondo a cuadros: 28 segundos. Gemini nombró y clasificó la prenda.
 - Tono de piel desde selfie.
-- Conexión con Google, carpeta «Vestier», subida y recuperación desde cero.
-- Selector de Drive: abre y navega carpetas. No se importó un archivo real.
 - Estilista de Gemini con clave gratuita.
-- Foto real gratis con FASHN: dos prendas en 38 segundos. Sin cuenta, el cupo alcanza para unas dos prendas al día.
-- «Con mi app de Gemini»: lámina pegada en Gemini con el plan Pro; vistió ropa, calzado y gafas en cerca de un minuto.
-- Reconexión de Google tras vencer la sesión.
+- Google Drive: subir, recuperar desde cero, borrar, reconectar e importar un archivo con el selector.
+- «Con mi app de Gemini»: vistió ropa, calzado y gafas en cerca de un minuto (28-dic).
+- FASHN gratis: dos prendas en 38 segundos (28-dic). Al agotarse el cupo del día, la app lo explica.
 
-## Probado aquí
-- 15 pruebas unitarias (`npm test`).
-- 21 comprobaciones de sincronización con un Drive simulado (`npx vite --port 5173` y `node tests/sync.mjs`).
-- Vistas a 1366 y 390 px sin desbordes.
-- Revisión independiente: 12 hallazgos, corregidos.
+## Pruebas automáticas
+- `npm test`: 17 unitarias.
+- `node tests/e2e.mjs`: 61 comprobaciones con clics reales en cada pantalla, por tres equipos (escritorio, celular y tableta sin tarjeta gráfica): 183.
+- `node tests/sync.mjs`: 21 comprobaciones de sincronización con un Drive simulado.
+
+Para las dos últimas: `npx vite --port 5173` en otra ventana.
 
 ## Sin probar
 - iPhone y Android reales, y la app instalada en pantalla de inicio.
-- Espejo en vivo con cámara real.
+- Cámara física en el espejo en vivo.
 - Recorte con BiRefNet en un equipo con GPU.
 - Gemini API generando la imagen: la clave gratuita no tiene saldo; se comprobó el mensaje.
 - Una segunda cuenta de Google real.
