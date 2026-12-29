@@ -44,7 +44,7 @@ export function Realistic({ stage, onClose, onResult }: { stage: StageApi; onClo
       <section className="opt"><h3>Automático con Gemini</h3><p>Un toque. Cerca de US${(IMAGE_USD + .006).toFixed(2)} por foto, que puedes cubrir con los US$10 mensuales de Google AI Pro.</p>
         {hasKey() ? <button className="btn" disabled={!ok} onClick={() => { setSt('Gemini está vistiendo tu foto'); run(async () => realTryOn(await stage.person(), await packs())) }}>Generar con mi clave</button> : <button className="btn" onClick={() => { onClose(); patch({ view: 'ajustes' }) }}>Configurar mi clave</button>}
       </section>
-      <section className="opt"><h3>Gratis con FASHN</h3><p>Modelo abierto en Hugging Face, con cupo diario pequeño. Tarda cerca de 20 segundos por prenda. El calzado y los accesorios se agregan con el espejo.</p>
+      <section className="opt"><h3>Gratis con FASHN</h3><p>Modelo abierto en Hugging Face, con cupo pequeño: sin cuenta alcanza para unas dos prendas al día. Tarda cerca de 20 segundos por prenda. El calzado y los accesorios se agregan con el espejo.</p>
         <button className="btn" disabled={!ok || !demo.length} onClick={() => { setSt('Conectando con el servicio gratuito'); run(async () => { const b = await (await import('../lib/fashn')).fashn(await stage.person(), await packs(), setSt); setSt('Agregando calzado y accesorios'); return overlay(b, currentPhoto(getState()), items.filter(i => !fashnCan(i))) }) }}>{demo.length ? `Generar ${demo.length === 1 ? 'la prenda' : demo.length + ' prendas'}` : 'No hay ropa compatible puesta'}</button>
       </section></>}
   </Sheet>
