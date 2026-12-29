@@ -200,6 +200,7 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:2
 [data-lite] .glass,[data-lite] nav,[data-lite] .pill,[data-lite] .hero .chips,[data-lite] .sheet,[data-lite] .sheet::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
 [data-lite]{--glass:rgba(48,33,67,.84);--glass2:rgba(34,23,51,.985)}[data-lite][data-tema=claro]{--glass:rgba(246,249,253,.86);--glass2:rgba(250,252,255,.985)}[data-lite] .scene svg{filter:blur(3px)}[data-lite] .ob img,[data-lite] .rk img{filter:none}
 /* tableta */
+@media(min-width:901px){.frame{height:min(calc(100dvh - 200px),900px,62vw)}.frame .mirror,.real,.working{max-width:none}}
 @media(max-width:1180px) and (min-width:901px){.pill span{display:none}nav button{padding:0 12px}}
 /* celular */
 @media(max-width:900px){

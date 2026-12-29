@@ -20,7 +20,7 @@ class Stop extends Error { constructor(m: string, public next = false) { super(m
 const QUOTA = 'Se agotó el cupo gratuito de hoy. Conecta una cuenta gratuita de Hugging Face en Ajustes para tener más, o usa «Con mi app de Gemini».'
 function why(e: any): Stop {
   const m = String(e?.message ?? e?.detail ?? e ?? ''); console.warn('Espejo real:', m)
-  if (/quota|exceeded|ran out|running out/i.test(m)) return new Stop(QUOTA, true)
+  if (/quota|exceeded|ran out|running out/i.test(m)) { const q = m.match(/(\d+)s requested vs\.? (\d+)s left/i), t = m.match(/try again in (\d+:\d+)/i); return new Stop(QUOTA + (q ? ` Esta foto pide ${q[1]} s y te quedan ${q[2]} s.` : '') + (t ? ` Se renueva en ${t[1]} horas.` : ''), true) }
   if (/moderat|flag|safety|nsfw|content policy|not allowed|violat/i.test(m)) return new Stop('El filtro de contenido del servicio no aceptó la foto. Usa una con ropa deportiva ceñida, no en ropa interior, y con el cuerpo de frente.')
   return new Stop('El servicio gratuito no respondió. Inténtalo en un minuto.', true)
 }
@@ -41,7 +41,7 @@ export async function edit(prompt: string, refs: Blob[], ratio: number, say: Say
       }
       throw new Error('sin respuesta')
     } finally { clearTimeout(limit) }
-  } catch (e) { const w = e instanceof Stop ? e : why(e); if (!last.message || w.message === QUOTA) last = w; if (!w.next) throw w }
+  } catch (e) { const w = e instanceof Stop ? e : why(e); if (!last.message || w.message.startsWith(QUOTA)) last = w; if (!w.next) throw w }
   throw last
 }
 
@@ -68,7 +68,7 @@ export const bodyPrompt = (build: number) => `The first image is a rough composi
 
 /* ---------- prendas y rostro ---------- */
 /** Cada prenda va sobre blanco y pequeña: menos cupo y mejor lectura de la forma. */
-export async function flat(i: Item, max = 640): Promise<Blob> { const im = await loadImg(await urlOf(i)), k = Math.min(1.6, max / Math.max(im.width, im.height)), c = canvas(im.width * k + 48, im.height * k + 48), g = ctx(c); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 24, 24, im.width * k, im.height * k); return toBlob(c, 'image/jpeg', .93) }
+export async function flat(i: Item, max = 480): Promise<Blob> { const im = await loadImg(await urlOf(i)), k = Math.min(1.6, max / Math.max(im.width, im.height)), c = canvas(im.width * k + 32, im.height * k + 32), g = ctx(c); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 16, 16, im.width * k, im.height * k); return toBlob(c, 'image/jpeg', .93) }
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 type P2 = [number, number]
 /** Pasos: hallar el rostro en ambas fotos, alinear por ojos y boca, igualar la luz y fundir solo el óvalo interior. */
@@ -106,7 +106,7 @@ export async function forget(id?: string) { const db = handle(), l = (await get<
 /* ---------- acciones ---------- */
 export async function vestir(person: Blob, ph: Photo, worn: Item[], say: Say, again = false): Promise<Blob> {
   const items = pickItems(worn); say('Preparando tus prendas')
-  const refs = [person, ...await Promise.all(items.map(i => flat(i)))], raw = await edit(dressPrompt(items, ph.avatar === 'silueta'), refs, ph.w / ph.h, say, again ? Math.floor(Math.random() * 1e6) : 7)
+  const refs = [await toBlob(await open(person, 1088), 'image/jpeg', .93), ...await Promise.all(items.map(i => flat(i)))], raw = await edit(dressPrompt(items, ph.avatar === 'silueta'), refs, ph.w / ph.h, say, again ? Math.floor(Math.random() * 1e6) : 7)
   say('Cuidando tu rostro'); const b = await lockFace(person, raw, ph, items)
   if (again) for (const v of VIEWS) await delBlob(key(ph, worn, v.id))
   await remember(ph, worn, 'frente', b); return b
