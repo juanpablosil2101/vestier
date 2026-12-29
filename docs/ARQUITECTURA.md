@@ -7,7 +7,7 @@ flowchart LR
   K --> W[Despiece y malla] ; B --> W --> G[Espejo WebGL + GSAP]
   S[Selfie] --> T[Tono: Lab, ITA, Monk] --> O[Combinaciones]
   K --> O --> G
-  G --> X[Foto real: Gemini o FASHN]
+  G --> X[Foto real: FLUX o Gemini]
   R <--> D[(Drive de cada persona)]
   P <--> D
 ```

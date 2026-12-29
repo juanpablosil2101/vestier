@@ -1,7 +1,7 @@
 import { del, get, set } from 'idb-keyval'
 import { SPACES } from './config'
 import { canvas, ctx, loadImg, open, toBlob } from './img'
-import { delBlob, getBlob, handle, putBlob, secret, urlOf } from './store'
+import { delBlob, getBlob, getState, handle, putBlob, secret, urlOf } from './store'
 import type { Cat, Item, Photo } from './types'
 /**
  * Espejo real: una IA vuelve a fotografiar a la persona con todas sus prendas puestas, en una sola pasada.
@@ -11,13 +11,28 @@ import type { Cat, Item, Photo } from './types'
 export type View = 'frente' | 'tres' | 'lado' | 'espalda'
 export const VIEWS: { id: View; label: string }[] = [{ id: 'frente', label: 'Frente' }, { id: 'tres', label: 'Tres cuartos' }, { id: 'lado', label: 'Perfil' }, { id: 'espalda', label: 'Espalda' }]
 type Say = (m: string) => void
-const okKey = 'vestier_espejo_ok'
-export const agreed = () => { try { return localStorage.getItem(okKey) === '1' } catch { return false } }
-export const agree = (v: boolean) => { try { v ? localStorage.setItem(okKey, '1') : localStorage.removeItem(okKey) } catch { } }
+/** Permiso por cuenta: el de una persona no vale para la otra en el mismo dispositivo. */
+export const agreed = () => secret.get('permiso_ia') === '1'
+export const agree = (v: boolean) => secret.set('permiso_ia', v ? '1' : '')
 
 /* ---------- servicio ---------- */
+/** La clave gratuita de Gemini no genera imágenes: se recuerda para no volver a intentarlo a ciegas. */
+const broke = (v?: boolean) => { try { if (v !== undefined) v ? localStorage.setItem('vestier_sin_saldo', '1') : localStorage.removeItem('vestier_sin_saldo'); return localStorage.getItem('vestier_sin_saldo') === '1' } catch { return false } }
+/** Con qué se genera: FLUX con la cuenta gratuita de Hugging Face, o Gemini con la clave propia. */
+export const engine = (): 'flux' | 'gemini' | null => import.meta.env.DEV && (globalThis as any).__edit || secret.get('hf') ? 'flux' : secret.get('gkey') && !broke() ? 'gemini' : null
+/** Comprueba el token y lo guarda solo en este dispositivo. */
+export async function connect(tk: string): Promise<string> {
+  if (!/^hf_\w{20,}$/.test(tk)) throw new Error('El token empieza por hf_ y se copia completo.')
+  const r = await fetch('https://huggingface.co/api/whoami-v2', { headers: { Authorization: 'Bearer ' + tk } }).catch(() => null); if (r?.status === 401) throw new Error('Hugging Face no reconoce ese token. Cópialo de nuevo.')
+  secret.set('hf', tk); return r?.ok ? (await r.json()).name ?? '' : ''
+}
+/** Fotos que quedan hoy, si el servicio lo informa. */
+export async function left(): Promise<string> {
+  const tk = secret.get('hf'); if (!tk) return ''
+  try { const j = await (await fetch('https://huggingface.co/api/spaces/zero-gpu/quota', { headers: { Authorization: 'Bearer ' + tk } })).json(); return typeof j.runs?.remaining === 'number' ? `Te quedan ${j.runs.remaining} fotos hoy.` : typeof j.current === 'number' ? `Te quedan ${Math.max(0, Math.round(j.current))} s de cómputo hoy.` : '' } catch { return '' }
+}
 class Stop extends Error { constructor(m: string, public next = false) { super(m) } }
-const QUOTA = 'Se agotó el cupo gratuito de hoy. Conecta una cuenta gratuita de Hugging Face en Ajustes para tener más, o usa «Con mi app de Gemini».'
+const QUOTA = 'Se agotó el cupo gratuito de hoy. Vuelve mañana o abre «Otras formas» y usa tu app de Gemini.'
 function why(e: any): Stop {
   const m = String(e?.message ?? e?.detail ?? e ?? ''); console.warn('Espejo real:', m)
   if (/quota|runs limit|exceeded|ran out|running out/i.test(m)) { const q = m.match(/(\d+)s requested vs\.? (\d+)s left/i), t = m.match(/try again in (\d+:\d+)/i); return new Stop(QUOTA + (q ? ` Esta foto pide ${q[1]} s y te quedan ${q[2]} s.` : '') + (t ? ` Se renueva en ${t[1]} horas.` : ''), true) }
@@ -34,10 +49,12 @@ async function send(root: string, refs: Blob[], tk: string) {
 /** Una edición con varias imágenes de referencia. Si el primer espacio falla, prueba el segundo. */
 export async function edit(prompt: string, refs: Blob[], ratio: number, say: Say, seed = 7): Promise<Blob> {
   const fake = import.meta.env.DEV && (globalThis as any).__edit; if (fake) return fake(prompt, refs)
+  if (engine() === 'gemini') { say('Gemini está tomando la foto'); try { return await (await import('./gemini')).picture(prompt, refs) } catch (e) { if (/saldo/.test((e as Error).message)) { broke(true); throw new Stop('Tu clave de Gemini es gratuita y no genera imágenes. Abre «Otras formas»: puedes usar tu app de Gemini o conectar el espejo real.') } throw e } }
+  if (!engine()) throw new Stop('Conecta un motor en «Otras formas» para generar la foto.')
   const { Client } = await import('@gradio/client'), tk = secret.get('hf'); let last = new Stop('')
   for (const S of SPACES) try {
     say('Abriendo el espejo'); const app = await Client.connect(S.id, { events: ['data', 'status'], ...(tk ? { token: tk } : {}) } as object)
-    const h = S.max, H = ratio < 1 ? h : h * .8, dims = { width: r16(Math.min(H * ratio, S.max)), height: r16(Math.min(H, S.max)) }
+    const H = Math.min(S.max, S.max / ratio), dims = { width: r16(H * ratio), height: r16(H) }
     say('Enviando tus prendas'); const imgs = await send(app.config!.root + (app.config!.api_prefix ?? ''), refs, tk)
     const job = app.submit(S.api, { prompt, input_images: imgs.map(image => ({ image, caption: null })), mode_choice: S.mode, seed, randomize_seed: false, ...dims, num_inference_steps: S.steps, guidance_scale: 1, prompt_upsampling: S.upsample })
     const limit = setTimeout(() => job.cancel(), 200000)
@@ -104,20 +121,24 @@ export async function lockFace(orig: Blob, out: Blob, ph: Photo, items: Item[]):
 const LIST = 'vistas', MAX = 40
 const key = (ph: Photo, items: Item[], v: View) => 'v:' + [ph.id + '@' + ph.updatedAt, ...items.map(i => i.id + '@' + (i.demo ? 0 : i.updatedAt)).sort(), v].join('|')
 export const recall = (ph: Photo, items: Item[], v: View) => getBlob(key(ph, items, v))
-async function remember(ph: Photo, items: Item[], v: View, b: Blob) {
-  const k = key(ph, items, v), db = handle(), l = [k, ...((await get<string[]>(LIST, db)) ?? []).filter(x => x !== k)]; await putBlob(k, b); await set(LIST, l.slice(0, MAX), db); for (const x of l.slice(MAX)) await delBlob(x)
+async function remember(ph: Photo, items: Item[], v: View, b: Blob, db: ReturnType<typeof handle>) {
+  // si a mitad de camino cambió la cuenta o se borró a la persona, la foto no se guarda
+  if (db !== handle() || !ph.demo && !getState().photos.some(p => p.id === ph.id)) return
+  const k = key(ph, items, v), l = [k, ...((await get<string[]>(LIST, db)) ?? []).filter(x => x !== k)]; await putBlob(k, b, db); await set(LIST, l.slice(0, MAX), db); for (const x of l.slice(MAX)) await delBlob(x)
 }
 /** Al borrar una persona o una prenda se borran también las fotos generadas con ella. */
 export async function forget(id?: string) { const db = handle(), l = (await get<string[]>(LIST, db)) ?? [], out = id ? l.filter(k => k.includes(id + '@')) : l; for (const k of out) await delBlob(k); const rest = l.filter(k => !out.includes(k)); rest.length ? await set(LIST, rest, db) : await del(LIST, db) }
 
 /* ---------- acciones ---------- */
 export async function vestir(person: Blob, ph: Photo, worn: Item[], say: Say, again = false): Promise<Blob> {
-  const items = pickItems(worn); say('Preparando tus prendas')
+  const items = pickItems(worn), db = handle(); say('Preparando tus prendas')
   const refs = [await toBlob(await open(person, 1088), 'image/jpeg', .93), ...await Promise.all(items.map(i => flat(i)))], raw = await edit(dressPrompt(items, ph.avatar === 'silueta'), refs, ph.w / ph.h, say, again ? Math.floor(Math.random() * 1e6) : 7)
   say('Cuidando tu rostro'); const b = await lockFace(person, raw, ph, items)
   if (again) for (const v of VIEWS) await delBlob(key(ph, worn, v.id))
-  await remember(ph, worn, 'frente', b); return b
+  await remember(ph, worn, 'frente', b, db); return b
 }
-export async function girar(front: Blob, ph: Photo, worn: Item[], v: Exclude<View, 'frente'>, say: Say): Promise<Blob> { const b = await edit(turnPrompt(v), [front], ph.w / ph.h, say); await remember(ph, worn, v, b); return b }
+/** Foto hecha en la app de Gemini: se cuida el rostro y se guarda igual que las demás. */
+export async function traer(img: Blob, person: Blob, ph: Photo, worn: Item[]): Promise<Blob> { const db = handle(), b = await lockFace(person, img, ph, worn); await remember(ph, worn, 'frente', b, db); return b }
+export async function girar(front: Blob, ph: Photo, worn: Item[], v: Exclude<View, 'frente'>, say: Say): Promise<Blob> { const db = handle(), b = await edit(turnPrompt(v), [front], ph.w / ph.h, say); await remember(ph, worn, v, b, db); return b }
 /** Cuerpo natural a partir de la selfie: corrige la proporción de la cabeza y une cuello, pelo y tono. */
 export const cuerpo = (montage: Blob, face: Blob, ph: Photo, say: Say) => edit(bodyPrompt(ph.face?.contextura ?? 1), [montage, face], ph.w / ph.h, say, Math.floor(Math.random() * 1e6))

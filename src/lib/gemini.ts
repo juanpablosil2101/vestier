@@ -38,8 +38,6 @@ export async function stylist(ask: string, items: Item[], p: Profile, temp?: num
     { type: 'OBJECT', properties: { outfits: { type: 'ARRAY', items: { type: 'OBJECT', properties: { ids: { type: 'ARRAY', items: { type: 'STRING' } }, razon: { type: 'STRING' }, cambio: { type: 'STRING' } }, required: ['ids', 'razon', 'cambio'] } }, falta: { type: 'STRING' } }, required: ['outfits', 'falta'] })
   const ok = new Set(items.map(i => i.id)); r.outfits = r.outfits.map(o => ({ ...o, ids: o.ids.filter(i => ok.has(i)) })).filter(o => o.ids.length); return r
 }
-export const tryOnPrompt = (items: Item[]) => `Fotografía realista de prueba de ropa. La primera imagen es la persona. Las demás imágenes son prendas reales: ${items.map((i, n) => `(${n + 2}) ${i.name}`).join(', ')}. Viste a la persona con TODAS esas prendas a la vez, reemplazando la ropa que lleva, en el orden de capas correcto, con caída, pliegues, talla y sombras naturales. Conserva exactamente el color, estampado, textura y detalles de cada prenda. Cambia solo la ropa y los accesorios: mantén intactos rostro, facciones, tono de piel, pelo, proporciones del cuerpo, pose, fondo, encuadre e iluminación original. Cuerpo entero, sin texto ni marcas de agua añadidas.`
-export const realTryOn = (person: Blob, garments: { item: Item; blob: Blob }[]) => picture(tryOnPrompt(garments.map(g => g.item)), [person, ...garments.map(g => g.blob)])
 /** Imagen nueva a partir de un texto y fotos de referencia. Necesita saldo en la clave. */
 export async function picture(text: string, refs: Blob[]): Promise<Blob> {
   const input: object[] = [{ type: 'text', text }]; for (const b of refs) input.push({ type: 'image', mime_type: b.type, data: await b64(b) })

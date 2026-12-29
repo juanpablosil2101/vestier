@@ -7,7 +7,7 @@
 4. **Agregar mi ropa.** Extiende la prenda sobre una sábana o piso liso de otro color, foto desde arriba. Puedes subir varias a la vez.
 5. **Mi color.** Selfie con luz de ventana. Si la luz es amarilla, usa «Corregir la luz con papel blanco».
 6. **Combinar.** Elige el plan y el clima. Toca «Probármelo».
-7. **Verlo como foto real** cuando quieras una imagen con pliegues y sombras de verdad.
+7. **Vestirme de verdad** genera tu foto con todo puesto. La primera vez pide permiso y conectar un motor (token gratuito de Hugging Face o tu app de Gemini). Cada conjunto queda guardado y se puede girar.
 
 Consejos
 - La sesión de Google dura una hora. Si ves «Reconectar Drive», tócalo: nada se pierde mientras tanto.

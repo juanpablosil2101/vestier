@@ -15,7 +15,8 @@ App estática (Vite, React, TypeScript, GSAP, WebGL2). Publica en GitHub Pages c
 | Combinaciones, semana y «¿la compro?» | `src/lib/outfits.ts` |
 | Drive y sincronización | `src/lib/drive.ts` |
 | Estado local por cuenta | `src/lib/store.ts` |
-| Gemini y render gratuito | `src/lib/gemini.ts`, `src/lib/fashn.ts` |
+| Espejo real con IA (motor, instrucciones, rostro, memoria) | `src/lib/vestir.ts`, `src/ui/Real.tsx`, `src/ui/Realistic.tsx` |
+| Gemini | `src/lib/gemini.ts` |
 | Identificadores, modelos y precios | `src/lib/config.ts` |
 | Pantallas | `src/views/` |
 | Tema, fondo y estilos | `src/lib/theme.ts`, `src/ui/Scene.tsx`, `src/style.css` |

@@ -4,6 +4,7 @@ import { Camera, Check, Copy, Download, ExternalLink, Images, Sparkles, Upload }
 import { save } from '../lib/img'
 import { allPhotos, getBlob, patch, remove, savePhoto, useStore } from '../lib/store'
 import type { FaceInfo, Photo } from '../lib/types'
+import { engine } from '../lib/vestir'
 import { bodyPrompt, describeFace, hasKey, picture } from '../lib/gemini'
 import { IMAGE_USD } from '../lib/config'
 import { Chips, FileBtn, Pic, Sheet, calm, fail, toast, useUrl } from './bits'
@@ -75,8 +76,8 @@ function Enhance({ p }: { p: Photo }) {
     <label className="ck consent"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} />Entiendo que la selfie se envía a la IA que elija (FLUX en Hugging Face o Gemini), y que quien aparece es mayor de edad y está de acuerdo.</label>
     {msg && <div className="wait" role="status"><p>{msg}</p><div className="tape-load" /></div>}
     {err && <p className="warn" role="alert">{err}</p>}
-    <button className="btn main" disabled={!ok || !!msg} onClick={() => run('Preparando tu selfie', async () => { await (await P()).bodyAI(p, setMsg); toast('Tu cuerpo ya está en el espejo') })}>Crear gratis</button>
-    {!text ? <button className="btn sm" disabled={!ok || !!msg} onClick={() => run('Preparando la lámina', async () => { await prep() })}>Con mi app de Gemini, sin costo extra</button> : <ol className="steps">
+    {engine() === 'flux' && <button className="btn main" disabled={!ok || !!msg} onClick={() => run('Preparando tu selfie', async () => { await (await P()).bodyAI(p, setMsg); toast('Tu cuerpo ya está en el espejo') })}>Crear con un toque</button>}
+    {!text ? <button className={engine() === 'flux' ? 'btn sm' : 'btn main'} disabled={!ok || !!msg} onClick={() => run('Preparando la lámina', async () => { await prep() })}>Con mi app de Gemini, sin costo extra</button> : <ol className="steps">
       <li><button className="btn sm" onClick={async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png(b!.board) })]); toast('Lámina copiada') } catch { save(b!.board, 'vestier-avatar.jpg'); toast('Descargué la lámina') } }}><Copy size={16} />1. Copiar la lámina</button> <button className="btn sm" onClick={() => save(b!.board, 'vestier-avatar.jpg')} aria-label="Descargar la lámina"><Download size={16} /></button></li>
       <li><button className="btn sm" onClick={() => navigator.clipboard.writeText(text).then(() => toast('Instrucciones copiadas'), fail)}><Copy size={16} />2. Copiar las instrucciones</button></li>
       <li><a className="btn sm" href="https://gemini.google.com/app" target="_blank" rel="noreferrer"><ExternalLink size={16} />3. Abrir Gemini, pegar ambas y enviar</a></li>
