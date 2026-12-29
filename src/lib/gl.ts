@@ -28,7 +28,7 @@ void main(){
   if(uMode==3){                                                                                                         // cabeza, pelo y cuello en U
     a=smoothstep(.35,.75,m.r);
     vec2 d=vUV*uRes-uNeck.xy; float x=d.x/uNeck.z; float lim=uNk*(1.-x*x*1.15);
-    a=max(a*step(d.y,lim+uNeck.w),smoothstep(.35,.75,max(m.g,m.r))*(1.-smoothstep(.92,1.,abs(x)))*(1.-smoothstep(lim-2.,lim+1.5,d.y))*step(-uNeck.w*3.,d.y));
+    a=max(a*step(d.y,lim+uNeck.w),smoothstep(.35,.75,min(1.,m.g+m.r))*(1.-smoothstep(.92,1.,abs(x)))*(1.-smoothstep(lim-2.,lim+1.5,d.y))*step(-uNeck.w*3.,d.y));
   }
   else { vec2 p=vUV*uRes; float d=min(distance(p,uHand[0]),distance(p,uHand[1])); a=smoothstep(.35,.75,m.g)*(1.-smoothstep(uR*.8,uR,d)); }
   o=vec4(texture(uTex,vUV).rgb,1.)*a;

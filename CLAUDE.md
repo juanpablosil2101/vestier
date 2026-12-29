@@ -16,6 +16,7 @@ App estática (Vite, React, TypeScript, GSAP, WebGL2). Publica en GitHub Pages c
 | Gemini y render gratuito | `src/lib/gemini.ts`, `src/lib/fashn.ts` |
 | Identificadores, modelos y precios | `src/lib/config.ts` |
 | Pantallas | `src/views/` |
+| Tema, fondo y estilos | `src/lib/theme.ts`, `src/ui/Scene.tsx`, `src/style.css` |
 
 ## Reglas
 1. Nada de fotos, correos, claves ni tokens en el repositorio. El identificador OAuth es público por diseño.
@@ -23,7 +24,7 @@ App estática (Vite, React, TypeScript, GSAP, WebGL2). Publica en GitHub Pages c
 3. Ninguna imagen sale del dispositivo sin acción y consentimiento explícitos.
 4. No inventar prendas: las sugerencias usan solo el armario.
 5. No crear funciones para sexualizar, desnudar o suplantar personas, ni para menores.
-6. Antes de publicar: `npm test`, `npm run build` y revisar capturas en escritorio y celular.
+6. Antes de publicar: `npm test`, `node tests/e2e.mjs`, `node tests/sync.mjs`, `npm run build` y revisar capturas en escritorio y celular.
 7. Los modelos de Google e imagen cambian de nombre: se actualizan en `config.ts` tras consultar la documentación.
 
 Agentes en `.claude/agents/`, skills de GSAP en `.claude/skills/`. Decisiones en `docs/DECISIONES.md`, estado y pendientes en `docs/ESTADO.md`, prompt en `docs/PROMPT_MAESTRO.md`.

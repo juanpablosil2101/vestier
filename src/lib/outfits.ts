@@ -43,6 +43,15 @@ export function score(set: Item[], c: Ctx): Outfit {
   return { ids: set.map(i => i.id), score: Math.max(0, Math.min(1, s / (c.profile.tone ? 1.0 : .88))), why: why.slice(0, 3), parts: { color, piel, ocasion, clima } }
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+/** Lectura del conjunto puesto: su mejor ocasión y el rango de clima en que funciona. */
+export function rate(set: Item[], profile: Profile) {
+  const has = (...c: string[]) => set.some(i => c.includes(i.cat)); if (!has('vestido') && !(has('top') && has('pantalon', 'falda'))) return null
+  const at = (occ: Occ, temp: number) => score(set, { occ, temp, profile }), temps = Array.from({ length: 35 }, (_, t) => [t, at('diario', t).parts.clima] as const), top = Math.max(...temps.map(t => t[1])), fit = temps.filter(t => t[1] >= top - .001).map(t => t[0]), mid = fit[fit.length >> 1]
+  const best = OCCASIONS.map(o => ({ o, r: at(o.id, mid) })).sort((a, b) => b.r.score - a.r.score)[0]
+  return { score: Math.round(best.r.score * 100), occasion: best.o.label, from: fit[0], to: fit[fit.length - 1], color: Math.round(Math.max(0, Math.min(1, best.r.parts.color)) * 100), why: best.r.why[0] as string | undefined }
+}
+/** Cuántos conjuntos distintos se pueden armar, sin contar accesorios. */
+export function possible(items: Item[]) { const n = (...c: string[]) => items.filter(i => i.owned && c.includes(i.cat)).length; return (n('top') * n('pantalon', 'falda') + n('vestido')) * (1 + n('capa')) * Math.max(1, n('calzado')) }
 export function missing(items: Item[]): string[] {
   const h = (...c: string[]) => items.some(i => c.includes(i.cat)), o: string[] = []
   if (!h('vestido')) { if (!h('top')) o.push('una parte de arriba'); if (!h('pantalon', 'falda')) o.push('un pantalón o una falda') } else if (!h('top') !== !h('pantalon', 'falda')) o.push(h('top') ? 'un pantalón o una falda para tus partes de arriba' : 'una parte de arriba')

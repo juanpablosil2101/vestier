@@ -5,7 +5,7 @@ import { Camera, Download, Heart, ImagePlus, RotateCcw, Shuffle, Sparkles, User,
 import { ADJ0, CATS, type Cat, type Item } from '../lib/types'
 import { allItems, currentPhoto, findItem, getState, putBlob, saveItem, saveLook, uid, useStore } from '../lib/store'
 import { toggle, wearAll, wornItems } from '../lib/wear'
-import { suggest } from '../lib/outfits'
+import { rate, suggest } from '../lib/outfits'
 import { flatter } from '../lib/color'
 import { body, pxPerCm } from '../lib/fit'
 import { Stage, setAdj, type StageApi } from '../ui/Stage'
@@ -32,13 +32,14 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
   const real_ = (b: Blob) => { setReal(false); const c = st.current?.curtain; (async () => { await c?.close(); setRes({ b, u: URL.createObjectURL(b) }); setTimeout(() => c?.open(), 250) })() }
   const set = (p: Partial<typeof ADJ0>) => cur && setAdj(ph.id, cur.id, { ...adj, ...p })
   const face = worn.find(i => i.cat === 'capa') ?? worn.find(i => i.cat === 'top' || i.cat === 'vestido')
+  const score = useMemo(() => rate(worn, s.profile), [s.worn, s.items, s.profile])
   const tip = s.profile.tone && face ? flatter(face.colors[0].hex, s.profile.tone) : null
   return <div className="fit" ref={box}>
     <section className="stage-col">
       <div className="frame">
         <Stage ref={st} sel={sel} onSel={setSel} live={live} onLiveError={() => setLive(false)} />
         {res && <div className="real"><img src={res.u} alt="Foto generada con IA de tu look" /><span className="tag">Generada con IA</span><button className="ib" aria-label="Volver al espejo" onClick={() => setRes(null)}><X size={20} /></button></div>}
-        <div className="tools">
+        <div className="tools glass">
           <button onClick={() => setPhoto(true)}><User size={20} /><span>Mi foto</span></button>
           <button aria-pressed={live} onClick={() => { setRes(null); setSel(null); setLive(!live) }}><Video size={20} /><span>{live ? 'Salir' : 'En vivo'}</span></button>
           <button onClick={shuffle}><Shuffle size={20} /><span>Sorpréndeme</span></button>
@@ -49,8 +50,12 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
       <button className="btn main wide" onClick={() => { setLive(false); setReal(true) }}><Sparkles size={18} />Verlo como foto real</button>
     </section>
     <section className="side">
-      {ph.demo && !live && <button className="callout" onClick={() => setPhoto(true)}><ImagePlus size={22} /><span><b>Este es un modelo de muestra.</b> Sube tu foto de cuerpo entero para verte tú.</span></button>}
-      <div className="panel">
+      {ph.demo && !live && <button className="callout glass" onClick={() => setPhoto(true)}><ImagePlus size={22} /><span><b>Este es un modelo de muestra.</b> Sube tu foto de cuerpo entero para verte tú.</span></button>}
+      {score && !cur && !live && <div className="block score glass" role="group" aria-label="Lectura del look">
+        <div className="big"><b>{score.score}</b><span>de 100<br />Encaje del look</span></div>
+        <dl className="three"><div><dt>Ideal para</dt><dd>{score.occasion}</dd></div><div><dt>Clima</dt><dd>{score.from === score.to ? score.from : `${score.from} a ${score.to}`} °C</dd></div><div><dt>Color</dt><dd>{score.color} de 100</dd></div></dl>
+      </div>}
+      <div className="block panel glass">
         <h2 ref={title} tabIndex={-1}>{cur ? cur.name : 'Llevas puesto'}</h2>
         {cur ? <div className="adj">
           <p className="hint">Arrástrala en el espejo. Con dos dedos la agrandas o giras.</p>
@@ -63,13 +68,13 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
           <div className="row"><button className="btn sm" onClick={() => setAdj(ph.id, cur.id, null)}><RotateCcw size={16} />Ajuste automático</button><button className="btn sm" onClick={() => { toggle(cur); setSel(null) }}>Quitar</button><button className="btn sm main" onClick={() => setSel(null)}>Listo</button></div>
         </div> : worn.length ? <>
           <ul className="worn">{worn.map(i => <li key={i.id}><button onClick={() => setSel(i.id)}><Pic x={i} /><span>{i.name}</span></button><button className="ib" onClick={() => toggle(i)} aria-label={'Quitar ' + i.name}><X size={17} /></button></li>)}</ul>
-          {tip != null && face && <p className="note">{tip > .68 ? `El ${face.colors[0].name} cerca del rostro va muy bien con tu piel.` : tip < .42 ? `El ${face.colors[0].name} te apaga un poco. Prueba uno de tus colores.` : `El ${face.colors[0].name} es una opción segura para tu tono.`}</p>}
+          {tip != null && face && <p className="hint">{tip > .68 ? `El ${face.colors[0].name} cerca del rostro va muy bien con tu piel.` : tip < .42 ? `El ${face.colors[0].name} te apaga un poco. Prueba uno de tus colores.` : `El ${face.colors[0].name} es una opción segura para tu tono.`}</p>}
         </> : <p>Toca una prenda del perchero para probártela.</p>}
       </div>
-      <div className="closet">
+      <div className="block closet glass">
+        <div className="head"><h2>Tu perchero</h2><button className="btn sm" onClick={onAdd}><Camera size={18} />Agregar mi ropa</button></div>
         <Chips label="Filtrar prendas" value={cat} options={cats} onPick={setCat} />
         <Rail items={show} worn={s.worn} onPick={i => { setRes(null); toggle(i); if (sel === i.id) setSel(null) }} onMore={onEdit} />
-        <button className="btn" onClick={onAdd}><Camera size={18} />Agregar mi ropa</button>
       </div>
     </section>
     {photo && <PhotoSheet onClose={() => setPhoto(false)} />}

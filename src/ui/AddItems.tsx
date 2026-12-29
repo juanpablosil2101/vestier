@@ -66,7 +66,7 @@ export function Fields({ v, on }: { v: FV; on: (p: Partial<FV>) => void }) {
     <div className="lab">Qué tan formal</div><Chips label="Qué tan formal" value={v.formal} options={FORMAL} onPick={formal => on({ formal })} />
     <div className="lab">Qué tanto abriga</div><Chips label="Qué tanto abriga" value={v.warmth} options={WARM} onPick={warmth => on({ warmth })} />
     <div className="row"><label className="ck"><input type="checkbox" checked={v.pattern} onChange={e => on({ pattern: e.target.checked })} />Tiene estampado</label><label className="ck"><input type="checkbox" checked={!v.owned} onChange={e => on({ owned: !e.target.checked })} />Aún no la compro</label></div>
-    {wide && <label className="fld tape">{wide}<input type="number" inputMode="decimal" min={15} max={120} value={v.widthCm ?? ''} placeholder="Opcional, para ver la talla real" onChange={e => on({ widthCm: e.target.value ? +e.target.value : undefined })} /></label>}
+    {wide && <label className="fld">{wide}<input type="number" inputMode="decimal" min={15} max={120} value={v.widthCm ?? ''} placeholder="Opcional, para ver la talla real" onChange={e => on({ widthCm: e.target.value ? +e.target.value : undefined })} /></label>}
   </>
 }
 /** Vista del recorte con borrador manual. */

@@ -15,6 +15,12 @@ const cache = new Map<string, Promise<{ img: HTMLImageElement; keys: Keys }>>()
 /** Silueta y textura de cada prenda, calculadas una sola vez por versión. */
 const prep = (i: Item) => { const k = i.id + ':' + i.updatedAt + ':' + i.cat; let p = cache.get(k); if (!p) { p = (async () => { const img = await loadImg(await urlOf(i)), c = resize(img, 280); return { img, keys: analyze(ctx(c).getImageData(0, 0, c.width, c.height).data, c.width, c.height, i.cat) } })(); p.catch(() => cache.delete(k)); cache.set(k, p) } return p }
 
+/** Encuentro entre prendas: lo de abajo no asoma por los hombros de la capa ni por los costados de la camiseta. */
+function settle(e: Entry, b: Body) {
+  const s = getState(), on = s.worn.map(w => findItem(s, w)).filter((x): x is Item => !!x), c = e.item.cat, capa = on.some(i => i.cat === 'capa'), over = capa || on.some(i => i.cat === 'top' && !i.tucked)
+  if (c === 'vestido' && capa) { const y0 = b.sc[1] + b.sw * .06; for (const { pos } of e.layer.parts) for (let i = 1; i < pos.length; i += 2) if (pos[i] < y0) pos[i] = y0 }
+  if ((c === 'pantalon' || c === 'falda') && over) for (const { pos } of e.layer.parts) for (let i = 0; i < pos.length; i += 2) { const t = Math.max(0, Math.min(1, (b.hc[1] + b.T * .16 - pos[i + 1]) / (b.T * .3))), k = t * t * (3 - 2 * t) * .2; pos[i] += (b.hc[0] - pos[i]) * k }
+}
 export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageApi>; sel: string | null; onSel: (id: string | null) => void; live: boolean; onLiveError: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), cur = useRef<CurtainApi>(null)
   const M = useRef<any>(null) as React.RefObject<Mirror2D | null>, B = useRef<Body | null>(null), E = useRef(new Map<string, Entry>()), dirty = useRef(true), src = useRef<HTMLCanvasElement | null>(null)
@@ -24,7 +30,9 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
   const place = (e: Entry) => {
     const b = B.current, m = M.current; if (!b || !m) return
     const a = liveRef.current ? undefined : getState().adj[currentPhoto(getState()).id + ':' + e.item.id]
-    e.layer.parts = dress(e.keys, b, e.item.cat, { cm: e.item.widthCm, ppc: pxPerCm(b, getState().profile.heightCm) }, a && { ...a, dx: a.dx * m.W, dy: a.dy * m.W }); dirty.current = true
+    const under = e.item.cat === 'top' && getState().worn.some(w => findItem(getState(), w)?.cat === 'capa') // debajo de una capa no debe asomar en hombros ni costados
+    e.layer.parts = dress(e.keys, b, e.item.cat, { cm: e.item.widthCm, ppc: pxPerCm(b, getState().profile.heightCm), ease: under ? .9 : 1 }, under || a ? { ...(a ?? ADJ0), dx: (a?.dx ?? 0) * m.W, dy: (a?.dy ?? 0) * m.W + (under ? b.sw * .05 : 0) } : undefined)
+    settle(e, b); dirty.current = true
   }
   useEffect(() => { // arranque y bucle de dibujo (solo pinta si algo cambió)
     try { M.current = (hasWebGL2() && !new URLSearchParams(location.search).has('cpu') ? new Mirror(cv.current!) : new Mirror2D(cv.current!)) as Mirror2D } catch (e) { setErr((e as Error).message); return }
@@ -65,7 +73,7 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
       } catch (x) { fail(x) }
     })
   }, [worn, items])
-  useEffect(() => { E.current.forEach(place) }, [adj, h, photo.id])
+  useEffect(() => { E.current.forEach(place) }, [adj, h, photo.id, worn])
   useEffect(() => { // espejo en vivo
     if (!live) return; const m = M.current!, v = document.createElement('video'); v.playsInline = true; v.muted = true; let on = true, st: MediaStream | undefined, raf = 0; setBusy(true)
     ;(async () => {
