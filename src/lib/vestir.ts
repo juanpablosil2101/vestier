@@ -20,19 +20,26 @@ class Stop extends Error { constructor(m: string, public next = false) { super(m
 const QUOTA = 'Se agotó el cupo gratuito de hoy. Conecta una cuenta gratuita de Hugging Face en Ajustes para tener más, o usa «Con mi app de Gemini».'
 function why(e: any): Stop {
   const m = String(e?.message ?? e?.detail ?? e ?? ''); console.warn('Espejo real:', m)
-  if (/quota|exceeded|ran out|running out/i.test(m)) { const q = m.match(/(\d+)s requested vs\.? (\d+)s left/i), t = m.match(/try again in (\d+:\d+)/i); return new Stop(QUOTA + (q ? ` Esta foto pide ${q[1]} s y te quedan ${q[2]} s.` : '') + (t ? ` Se renueva en ${t[1]} horas.` : ''), true) }
+  if (/quota|runs limit|exceeded|ran out|running out/i.test(m)) { const q = m.match(/(\d+)s requested vs\.? (\d+)s left/i), t = m.match(/try again in (\d+:\d+)/i); return new Stop(QUOTA + (q ? ` Esta foto pide ${q[1]} s y te quedan ${q[2]} s.` : '') + (t ? ` Se renueva en ${t[1]} horas.` : ''), true) }
   if (/moderat|flag|safety|nsfw|content policy|not allowed|violat/i.test(m)) return new Stop('El filtro de contenido del servicio no aceptó la foto. Usa una con ropa deportiva ceñida, no en ropa interior, y con el cuerpo de frente.')
   return new Stop('El servicio gratuito no respondió. Inténtalo en un minuto.', true)
 }
 const r16 = (v: number) => Math.max(256, Math.round(v / 16) * 16)
+/** La galería del servicio solo acepta archivos con nombre y tipo de imagen. */
+async function send(root: string, refs: Blob[], tk: string) {
+  const f = new FormData(); refs.forEach((b, i) => f.append('files', new File([b], `ref-${i}.jpg`, { type: 'image/jpeg' })))
+  const r = await fetch(root + '/upload', { method: 'POST', body: f, headers: tk ? { Authorization: 'Bearer ' + tk } : {} }); if (!r.ok) throw new Error('subida ' + r.status)
+  return (await r.json() as string[]).map((path, i) => ({ path, url: `${root}/file=${path}`, orig_name: `ref-${i}.jpg`, mime_type: 'image/jpeg', meta: { _type: 'gradio.FileData' } }))
+}
 /** Una edición con varias imágenes de referencia. Si el primer espacio falla, prueba el segundo. */
 export async function edit(prompt: string, refs: Blob[], ratio: number, say: Say, seed = 7): Promise<Blob> {
   const fake = import.meta.env.DEV && (globalThis as any).__edit; if (fake) return fake(prompt, refs)
-  const { Client, handle_file } = await import('@gradio/client'), tk = secret.get('hf'); let last = new Stop('')
+  const { Client } = await import('@gradio/client'), tk = secret.get('hf'); let last = new Stop('')
   for (const S of SPACES) try {
     say('Abriendo el espejo'); const app = await Client.connect(S.id, { events: ['data', 'status'], ...(tk ? { token: tk } : {}) } as object)
     const h = S.max, H = ratio < 1 ? h : h * .8, dims = { width: r16(Math.min(H * ratio, S.max)), height: r16(Math.min(H, S.max)) }
-    const job = app.submit(S.api, { prompt, input_images: refs.map(b => ({ image: handle_file(b), caption: null })), mode_choice: S.mode, seed, randomize_seed: false, ...dims, num_inference_steps: S.steps, guidance_scale: 1, prompt_upsampling: S.upsample })
+    say('Enviando tus prendas'); const imgs = await send(app.config!.root + (app.config!.api_prefix ?? ''), refs, tk)
+    const job = app.submit(S.api, { prompt, input_images: imgs.map(image => ({ image, caption: null })), mode_choice: S.mode, seed, randomize_seed: false, ...dims, num_inference_steps: S.steps, guidance_scale: 1, prompt_upsampling: S.upsample })
     const limit = setTimeout(() => job.cancel(), 200000)
     try {
       for await (const e of job as AsyncIterable<any>) {
