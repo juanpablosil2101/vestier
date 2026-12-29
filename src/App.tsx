@@ -3,8 +3,8 @@ import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { Cloud, CloudOff, Palette, Settings as Cog, Shirt, Sparkles, User } from 'lucide-react'
 import type { Item } from './lib/types'
-import { patch, remove, useStore, type View } from './lib/store'
-import { connect, hasToken, sync } from './lib/drive'
+import { onStorageError, patch, remove, useStore, type View } from './lib/store'
+import { connect, hasToken, resolveGone, sync } from './lib/drive'
 import { AddItems, EditItem } from './ui/AddItems'
 import { Toasts, calm, fail, toast } from './ui/bits'
 import { Fitting } from './views/Fitting'
@@ -14,9 +14,10 @@ import { Tone } from './views/Tone'
 import { Settings } from './views/Settings'
 const NAV: [View, string, typeof User][] = [['probador', 'Probador', User], ['armario', 'Armario', Shirt], ['combinar', 'Combinar', Sparkles], ['color', 'Mi color', Palette], ['ajustes', 'Ajustes', Cog]]
 export default function App() {
-  const view = useStore(s => s.view), account = useStore(s => s.account), drive = useStore(s => s.drive), [add, setAdd] = useState<File[] | null>(null), [edit, setEdit] = useState<Item | null>(null), [drop, setDrop] = useState(false), root = useRef<HTMLDivElement>(null), word = useRef<HTMLAnchorElement>(null)
+  const view = useStore(s => s.view), account = useStore(s => s.account), drive = useStore(s => s.drive), gone = useStore(s => s.gone), [ask, setAsk] = useState(false), [add, setAdd] = useState<File[] | null>(null), [edit, setEdit] = useState<Item | null>(null), [drop, setDrop] = useState(false), root = useRef<HTMLDivElement>(null), word = useRef<HTMLAnchorElement>(null)
   useGSAP(() => { if (calm()) return; gsap.fromTo(word.current, { fontVariationSettings: '"wdth" 50, "wght" 800' }, { fontVariationSettings: '"wdth" 140, "wght" 800', duration: 1.3, ease: 'elastic.out(1,.55)', delay: .2 }) }, { scope: root })
   useGSAP(() => { if (!calm()) gsap.from('main', { opacity: 0, duration: .28, clearProps: 'all' }) }, { scope: root, dependencies: [view] })
+  useEffect(() => { onStorageError(() => fail(new Error('No se pudo guardar en este dispositivo. Puede que falte espacio.'))) }, [])
   useEffect(() => { // arrastrar, soltar y pegar fotos en cualquier parte
     let n = 0; const has = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files')
     const en = (e: DragEvent) => { if (has(e)) { n++; setDrop(true) } }, le = () => { if (--n <= 0) { n = 0; setDrop(false) } }, ov = (e: DragEvent) => has(e) && e.preventDefault()
@@ -32,7 +33,8 @@ export default function App() {
     <header className="top"><a className="word" ref={word} href="./" onClick={e => { e.preventDefault(); patch({ view: 'probador' }) }}>Vestier</a>
       <nav aria-label="Secciones">{NAV.map(([id, l, I]) => <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => { patch({ view: id }); scrollTo({ top: 0 }) }}><I size={21} /><span>{l}</span></button>)}</nav>
       <button className={'cloud' + (on ? ' on' : '')} onClick={() => { if (on) return patch({ view: 'ajustes' }); connect().then(() => toast('Drive conectado'), fail) }}>{on ? <Cloud size={18} /> : <CloudOff size={18} />}<span>{drive === 'sync' ? 'Sincronizando' : on ? 'En tu Drive' : account === 'local' ? 'Conectar Drive' : 'Reconectar Drive'}</span></button></header>
-    <main key={account}>{view === 'probador' ? <Fitting {...P} /> : view === 'armario' ? <Closet {...P} /> : view === 'combinar' ? <Combine /> : view === 'color' ? <Tone /> : <Settings />}</main>
+    {gone && <div className="banner" role="alert"><p>{gone.reduce((a, g) => a + g.ids.length, 0)} archivos de Vestier ya no están en tu Drive. No borré nada aquí.</p><button className="btn sm" onClick={() => resolveGone(true)}>Volver a subirlos</button><button className="btn sm danger" onClick={() => ask ? (setAsk(false), resolveGone(false)) : setAsk(true)}>{ask ? 'Sí, borrarlos de aquí' : 'Borrarlos también aquí'}</button></div>}
+    <main key={account} tabIndex={-1}>{view === 'probador' ? <Fitting {...P} /> : view === 'armario' ? <Closet {...P} /> : view === 'combinar' ? <Combine /> : view === 'color' ? <Tone /> : <Settings />}</main>
     {drop && <div className="dropz">Suelta las fotos de tu ropa</div>}
     {add && <AddItems first={add} onClose={() => setAdd(null)} />}
     {edit && <EditItem item={edit} onClose={() => setEdit(null)} onDelete={() => { remove('items', edit.id); setEdit(null); toast('Prenda borrada') }} />}

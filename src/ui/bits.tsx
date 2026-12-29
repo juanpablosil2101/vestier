@@ -6,11 +6,12 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 export function useUrl(x?: { id: string; url?: string; updatedAt?: number }) { const [u, s] = useState(x?.url ?? ''); useEffect(() => { let on = true; if (x) urlOf(x).then(v => on && s(v)); else s(''); return () => { on = false } }, [x?.id, x?.updatedAt, x?.url]); return u }
 export const Pic = ({ x, alt = '', className }: { x: { id: string; url?: string; updatedAt?: number }; alt?: string; className?: string }) => { const u = useUrl(x); return u ? <img src={u} alt={alt} className={className} draggable={false} loading="lazy" /> : <span className={'ph ' + (className ?? '')} /> }
 
-export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const r = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const d = r.current!; d.showModal(); if (!calm()) gsap.from(d, { y: 40, opacity: 0, duration: .32, ease: 'power3.out', clearProps: 'all' }); return () => d.close() }, [])
-  return <dialog ref={r} className={'sheet' + (wide ? ' wide' : '')} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => e.target === r.current && onClose()}>
-    <div className="sheet-in"><header><h2>{title}</h2><button className="ib" onClick={onClose} aria-label="Cerrar"><X size={20} /></button></header>{children}</div>
+export function Sheet({ title, onClose, children, wide, guard }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; guard?: string }) {
+  const r = useRef<HTMLDialogElement>(null), out = useRef(false), [ask, setAsk] = useState(false)
+  const leave = () => guard && !ask ? setAsk(true) : onClose()
+  useEffect(() => { const d = r.current!, back = document.activeElement as HTMLElement | null; d.showModal(); if (!calm()) gsap.from(d, { y: 40, opacity: 0, duration: .32, ease: 'power3.out', clearProps: 'all' }); return () => { d.close(); requestAnimationFrame(() => { if (!document.querySelector('dialog[open]')) (back?.isConnected ? back : document.querySelector<HTMLElement>('main'))?.focus({ preventScroll: true }) }) } }, [])
+  return <dialog ref={r} className={'sheet' + (wide ? ' wide' : '')} aria-label={title} onCancel={e => { if (e.target !== e.currentTarget) return; e.preventDefault(); leave() }} onPointerDown={e => { out.current = e.target === r.current }} onClick={e => { if (e.target === r.current && out.current) leave() }}>
+    <div className="sheet-in"><header><h2>{title}</h2><button className="ib" onClick={leave} aria-label="Cerrar"><X size={20} /></button></header>{ask && <div className="warn row" role="alert">{guard}<button className="btn sm" onClick={() => setAsk(false)}>Seguir aquí</button><button className="btn sm danger" onClick={onClose}>Descartar</button></div>}{children}</div>
   </dialog>
 }
 type T = { id: number; m: string; bad?: boolean }

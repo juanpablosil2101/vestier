@@ -39,4 +39,4 @@ export const ADJ0: Adj = { dx: 0, dy: 0, s: 1, sy: 1, r: 0 }
 export interface Look { id: string; name: string; items: string[]; photoId?: string; occasion?: string; driveId?: string; updatedAt: number; dirty?: boolean; render?: boolean }
 export type Under = 'calido' | 'neutro' | 'frio'
 export interface Tone { hex: string; L: number; a: number; b: number; ita: number; group: string; monk: number; under: Under; hair?: string; contrast: 'bajo' | 'medio' | 'alto'; manual?: boolean }
-export interface Profile { tone?: Tone; heightCm?: number; avoid: string[]; metal?: 'dorado' | 'plateado' | 'ambos'; fit?: 'ajustado' | 'regular' | 'amplio'; updatedAt: number }
+export interface Profile { tone?: Tone; heightCm?: number; avoid: string[]; metal?: 'dorado' | 'plateado' | 'ambos'; fit?: 'ajustado' | 'regular' | 'amplio'; at?: Record<string, number>; updatedAt: number }

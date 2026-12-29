@@ -1,5 +1,5 @@
 import { DRIVE_SCOPE, GOOGLE_CLIENT_ID, GOOGLE_PROJECT_NUMBER } from './config'
-import { adoptLocal, delBlob, getBlob, getState, lastAccount, patch, putBlob, rememberAccount, setSync } from './store'
+import { adoptLocal, delBlob, getBlob, getState, handle, lastAccount, mergeProfile, openAccount, patch, putBlob, rememberAccount, secret, setSync, type Gone } from './store'
 import type { Item, Look, Photo, Profile } from './types'
 /**
  * Google Drive como único almacenamiento. Permiso drive.file: la app solo ve lo que ella crea
@@ -7,8 +7,10 @@ import type { Item, Look, Photo, Profile } from './types'
  */
 let token = '', exp = 0
 const TK = 'vestier_tk'
-try { const t = JSON.parse(sessionStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) { token = t.token; exp = t.exp } } catch { }
-const setToken = (t: string, sec: number) => { token = t; exp = Date.now() + (sec - 90) * 1000; try { sessionStorage.setItem(TK, JSON.stringify({ token, exp })) } catch { } }
+try { const t = JSON.parse(sessionStorage.getItem(TK) || 'null'); if (t && t.exp > Date.now()) { token = t.token; exp = t.exp; setTimeout(() => lapse()) } } catch { }
+let lapseT = 0
+const lapse = () => { clearTimeout(lapseT); lapseT = window.setTimeout(() => sync(), Math.max(0, exp - Date.now()) + 500) } // avisa apenas vence la sesión
+const setToken = (t: string, sec: number) => { token = t; exp = Date.now() + (sec - 90) * 1000; try { sessionStorage.setItem(TK, JSON.stringify({ token, exp })) } catch { } lapse() }
 export const hasToken = () => !!token && Date.now() < exp
 const script = (src: string) => new Promise<void>((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => ok(); s.onerror = () => no(new Error('No se pudo cargar el inicio de sesión de Google. Revisa la conexión o el bloqueador.')); document.head.append(s) })
 export const preload = () => script('https://accounts.google.com/gsi/client').catch(() => { })
@@ -39,10 +41,11 @@ export async function signIn(): Promise<void> {
     }).requestAccessToken()
   })
 }
+let ctl = new AbortController()
 async function api(url: string, init: RequestInit = {}): Promise<Response> {
   if (!hasToken()) throw new Error('reconectar')
   for (let n = 0; ; n++) {
-    const r = await fetch(url.startsWith('http') ? url : 'https://www.googleapis.com/drive/v3/' + url, { ...init, headers: { ...init.headers, Authorization: 'Bearer ' + token } })
+    const r = await fetch(url.startsWith('http') ? url : 'https://www.googleapis.com/drive/v3/' + url, { ...init, signal: ctl.signal, headers: { ...init.headers, Authorization: 'Bearer ' + token } })
     if (r.ok) return r
     if (r.status === 401) { token = ''; try { sessionStorage.removeItem(TK) } catch { } throw new Error('reconectar') }
     if ((r.status === 429 || r.status >= 500) && n < 4) { await new Promise(k => setTimeout(k, 600 * 2 ** n)); continue }
@@ -75,57 +78,87 @@ const clean = (x: Rec) => { const { dirty, driveId, ...r } = x; void dirty; void
 const ext = (b: Blob) => b.type.includes('png') ? '.png' : b.type.includes('webp') ? '.webp' : b.type.includes('json') ? '.json' : '.jpg'
 
 let busy = false, again = false
+const LAPSED = 'La sesión de Google venció. Vuelve a conectar para sincronizar; tus cambios siguen aquí.'
+const gone404 = (e: unknown) => /not found|no se encontr/i.test((e as Error).message)
+/** Sincroniza en ambos sentidos. Regla de oro: ante la duda, conservar. */
 export async function sync(): Promise<void> {
-  if (!hasToken() || getState().account === 'local') return
+  const acc = getState().account; if (acc === 'local') return
+  if (!hasToken()) { patch({ drive: 'off', driveMsg: LAPSED }); return }
   if (busy) { again = true; return }
-  busy = true; patch({ drive: 'sync', driveMsg: undefined })
-  const acc = getState().account
+  busy = true; patch({ drive: 'sync', driveMsg: undefined }); const db = handle()
+  const ok = () => { if (getState().account !== acc) throw new Error('cambio de cuenta') }          // nada de una persona cae en la cuenta de otra
+  const on = async <T,>(p: Promise<T>) => { const r = await p; ok(); return r }
+  const L = (k: Kind) => getState()[k] as Rec[], mod = (k: Kind, f: (l: Rec[]) => Rec[]) => { ok(); patch(s => ({ [k]: f(s[k] as Rec[]) })) }
+  const dead = (id: string) => getState().tombs.some(t => t.id === id)
+  let bad = 0; const each = async (f: () => Promise<void>) => { try { await f() } catch (e) { if (/reconectar|cambio de cuenta/.test((e as Error).message) || (e as Error).name === 'AbortError') throw e; console.warn('Vestier sync', e); bad++ } }
   try {
-    const d = await folders()
-    for (const t of [...getState().tombs]) { await api('files/' + t.driveId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' }).catch(e => { if (/reconectar/.test(e.message)) throw e }); patch(s => ({ tombs: s.tombs.filter(x => x.id !== t.id) })) }
-    for (const k of ['photos', 'items', 'looks'] as Kind[]) {
-      const remote = await list(`'${d[k]}' in parents and trashed=false`)
-      const parsed = remote.flatMap(f => { try { const v = JSON.parse(f.description || ''); return v.v ? [{ f, r: v.d as Rec }] : [] } catch { return [] } })
-      const byId = new Map(parsed.map(p => [p.r.id, p]))
-      // bajar lo nuevo o más reciente
-      for (const { f, r } of parsed) {
-        const loc = (getState()[k] as Rec[]).find(x => x.id === r.id)
-        if (loc && loc.updatedAt >= r.updatedAt) { if (!loc.driveId) patch(s => ({ [k]: (s[k] as Rec[]).map(x => x.id === r.id ? { ...x, driveId: f.id } : x) })); continue }
-        if (f.mimeType.startsWith('image/')) await putBlob(r.id, await download(f.id))
-        const n = { ...r, driveId: f.id }
-        patch(s => ({ [k]: loc ? (s[k] as Rec[]).map(x => x.id === r.id ? n : x) : [...(s[k] as Rec[]), n].sort((a, b) => b.updatedAt - a.updatedAt) }))
-      }
-      // lo que se borró en otro dispositivo
-      patch(s => ({ [k]: (s[k] as Rec[]).filter(x => { const gone = x.driveId && !byId.has(x.id) && !x.dirty; if (gone) delBlob(x.id); return !gone }) }))
-      // subir lo pendiente
-      for (const x of (getState()[k] as Rec[]).filter(x => x.dirty || !x.driveId)) {
-        const blob = await getBlob(x.id), rid = byId.get(x.id)?.f.id ?? undefined
-        const meta: Record<string, unknown> = { name: x.name.replace(/[/\\]/g, '-') + (blob ? ext(blob) : '.json'), description: JSON.stringify({ v: 1, d: clean(x) }) }
-        if (!rid) meta.parents = [d[k]]
-        const id = await upload(meta, rid && !(x as { newBlob?: boolean }).newBlob ? null : blob ?? new Blob([JSON.stringify(clean(x))], { type: 'application/json' }), rid)
-        patch(s => ({ [k]: (s[k] as Rec[]).map(y => y.id === x.id ? { ...y, driveId: id, dirty: y.updatedAt !== x.updatedAt, newBlob: undefined } : y) }))
-      }
+    const d = await on(folders()), kinds: Kind[] = ['photos', 'items', 'looks'], R = {} as Record<Kind, { f: F; r: Rec | null }[]>
+    for (const k of kinds) R[k] = (await on(list(`'${d[k]}' in parents and trashed=false`))).map(f => { try { const v = JSON.parse(f.description || ''); return { f, r: v.v && v.d?.id ? v.d as Rec : null } } catch { return { f, r: null } } })
+    const all = kinds.flatMap(k => R[k])
+    for (const t of [...getState().tombs]) await each(async () => { // borrados pendientes: se resuelven por id y solo se olvidan si Drive confirma
+      for (const id of new Set([t.driveId, ...all.filter(x => x.r?.id === t.id).map(x => x.f.id)].filter(Boolean) as string[])) await on(api('files/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' }).catch(e => { if (!gone404(e)) throw e }))
+      patch(s => ({ tombs: s.tombs.filter(x => x !== t) })); for (const k of kinds) R[k] = R[k].filter(x => x.r?.id !== t.id)
+    })
+    const ask: Gone[] = []
+    for (const k of kinds) {
+      const byId = new Map(R[k].filter(x => x.r).map(x => [x.r!.id, x.f]))
+      for (const { f, r } of R[k]) if (r && !dead(r.id)) await each(async () => { // bajar lo nuevo o más reciente
+        const loc = L(k).find(x => x.id === r.id)
+        if (loc && loc.updatedAt >= r.updatedAt) { if (!loc.driveId) mod(k, l => l.map(x => x.id === r.id ? { ...x, driveId: f.id } : x)); return }
+        const b = f.mimeType.startsWith('image/') ? await on(download(f.id)) : null, now = L(k).find(x => x.id === r.id)
+        if (dead(r.id) || now?.updatedAt !== loc?.updatedAt) return                                     // cambió aquí mientras bajaba: gana lo local
+        if (b) { await putBlob(r.id, b, db); ok() }
+        const n = { ...r, driveId: f.id }; mod(k, l => l.some(x => x.id === r.id) ? l.map(x => x.id === r.id ? n : x) : [...l, n].sort((a, b) => b.updatedAt - a.updatedAt))
+      })
+      const lost: string[] = []
+      for (const x of L(k).filter(x => x.driveId && !byId.has(x.id))) await each(async () => { // no está en la lista: confirmar antes de creerlo borrado
+        if (R[k].some(q => q.f.id === x.driveId)) return mod(k, l => l.map(y => y.id === x.id ? { ...y, dirty: true } : y)) // está, pero su ficha se dañó: se reescribe
+        const t = await on(api(`files/${x.driveId}?fields=trashed`).then(r => r.json() as Promise<{ trashed: boolean }>).catch(e => { if (gone404(e)) return { trashed: true }; throw e }))
+        if (t.trashed) { if (x.dirty) mod(k, l => l.map(y => y.id === x.id ? { ...y, driveId: undefined } : y)); else lost.push(x.id) }
+      })
+      if (lost.length > 2 && lost.length > L(k).length * .3) ask.push({ kind: k, ids: lost })
+      else if (lost.length) { mod(k, l => l.filter(x => !lost.includes(x.id))); lost.forEach(i => delBlob(i)) }
+      const hold = new Set(ask.flatMap(g => g.ids))
+      for (const x of L(k).filter(x => (x.dirty || !x.driveId) && !hold.has(x.id))) await each(async () => { // subir lo pendiente
+        const blob = await getBlob(x.id, db), rid = byId.get(x.id)?.id ?? x.driveId; ok(); if (!blob && !rid && k !== 'looks') throw new Error('sin imagen local: ' + x.name)
+        const meta: Record<string, unknown> = { name: x.name.replace(/[/\\]/g, '-') + (blob ? ext(blob) : '.json'), description: JSON.stringify({ v: 1, d: clean(x) }) }; if (!rid) meta.parents = [d[k]]
+        const id = await on(upload(meta, rid ? null : blob ?? new Blob([JSON.stringify(clean(x))], { type: 'application/json' }), rid))
+        if (!L(k).some(y => y.id === x.id)) { patch(s => ({ tombs: s.tombs.map(t => t.id === x.id ? { ...t, driveId: id } : t) })); again = true; return } // se borró mientras subía
+        mod(k, l => l.map(y => y.id === x.id ? { ...y, driveId: id, dirty: y.updatedAt !== x.updatedAt } : y))
+      })
     }
-    // en un dispositivo nuevo, el espejo abre con la foto propia más reciente
-    patch(s => s.photoId.startsWith('demo-') && s.photos.length && !s.demoPhoto ? { photoId: s.photos[0].id } : {})
-    const pf = (await list(`'${d.root}' in parents and name='perfil.json' and trashed=false`))[0], me = getState().profile
-    const rp = pf ? JSON.parse(await (await download(pf.id)).text()) as Profile : null
-    if (rp && rp.updatedAt > me.updatedAt) patch({ profile: rp })
-    else if (me.updatedAt && me.updatedAt !== rp?.updatedAt) await upload({ name: 'perfil.json', ...(pf ? {} : { parents: [d.root] }) }, new Blob([JSON.stringify(me)], { type: 'application/json' }), pf?.id)
-    if (getState().account === acc) patch({ drive: 'on' })
+    patch(s => s.photoId.startsWith('demo-') && s.photos.length && !s.demoPhoto ? { photoId: s.photos[0].id } : {}) // dispositivo nuevo: abre con la foto propia
+    await each(async () => {
+      const pf = (await on(list(`'${d.root}' in parents and name='perfil.json' and trashed=false`)))[0]
+      let rp: Profile | null = null; if (pf) try { rp = JSON.parse(await (await on(download(pf.id))).text()) } catch (e) { if (!(e instanceof SyntaxError)) throw e }
+      const m = rp ? mergeProfile(getState().profile, rp) : getState().profile; if (rp) patch({ profile: m })
+      if (m.updatedAt && (!rp || JSON.stringify(mergeProfile(rp, m)) !== JSON.stringify(mergeProfile(rp, rp)))) await on(upload({ name: 'perfil.json', ...(pf ? {} : { parents: [d.root] }) }, new Blob([JSON.stringify(m)], { type: 'application/json' }), pf?.id))
+    })
+    patch({ drive: bad ? 'error' : 'on', gone: ask.length ? ask : undefined, driveMsg: bad ? `${bad} ${bad === 1 ? 'archivo no se pudo' : 'archivos no se pudieron'} sincronizar. Lo demás está al día; se reintentará.` : undefined })
   } catch (e) {
     const m = (e as Error).message
-    patch(m === 'reconectar' ? { drive: 'off', driveMsg: 'La sesión de Google venció. Vuelve a conectar para sincronizar.' } : { drive: 'error', driveMsg: m })
+    if (getState().account === acc) patch(m === 'reconectar' ? { drive: 'off', driveMsg: LAPSED } : { drive: 'error', driveMsg: /fetch|network/i.test(m) ? 'Sin conexión. Se sincronizará cuando vuelva internet.' : m })
   } finally { busy = false; if (again) { again = false; sync() } }
+}
+/** Respuesta a una desaparición en bloque: volver a subir o borrar también aquí. */
+export function resolveGone(keep: boolean) {
+  const g = getState().gone ?? []; for (const { kind, ids } of g) { patch(s => ({ [kind]: keep ? (s[kind] as Rec[]).map(x => ids.includes(x.id) ? { ...x, driveId: undefined, dirty: true } : x) : (s[kind] as Rec[]).filter(x => !ids.includes(x.id)) })); if (!keep) ids.forEach(i => delBlob(i)) }
+  patch({ gone: undefined }); dirs = null; sync()
 }
 export async function connect(already = false) {
   if (!already) await signIn()
   dirs = null
-  const u = (await (await api('about?fields=user(emailAddress,displayName)')).json()).user as { emailAddress: string }
-  if (getState().account !== u.emailAddress) await adoptLocal(u.emailAddress)
-  rememberAccount(u.emailAddress); await sync()
+  const u = (await (await api('about?fields=user(emailAddress,displayName)')).json()).user as { emailAddress: string }, s = getState()
+  if (s.account !== u.emailAddress) {
+    let seen: string[] = []; try { seen = JSON.parse(localStorage.getItem('vestier_seen') || '[]') } catch { }
+    const n = s.account === 'local' ? s.items.length + s.photos.length + s.looks.length : 0, other = seen.some(x => x !== u.emailAddress)
+    // si otra persona ya usó este equipo, lo guardado sin cuenta no se adopta sin preguntar
+    if (n && other && !confirm(`Hay ${n} elementos guardados en este dispositivo sin cuenta. ¿Son tuyos y quieres pasarlos a ${u.emailAddress}?`)) await openAccount(u.emailAddress); else await adoptLocal(u.emailAddress)
+    try { localStorage.setItem('vestier_seen', JSON.stringify([...new Set([...seen, u.emailAddress])])) } catch { }
+  }
+  secret.adopt('gkey'); rememberAccount(u.emailAddress); await sync()
 }
-export function disconnect() { token = ''; exp = 0; dirs = null; try { sessionStorage.removeItem(TK) } catch { } rememberAccount('local') }
+export function disconnect() { ctl.abort(); ctl = new AbortController(); token = ''; exp = 0; dirs = null; try { sessionStorage.removeItem(TK) } catch { } rememberAccount('local') }
 let deb = 0
 setSync(() => { clearTimeout(deb); deb = window.setTimeout(() => sync(), 1200) })
 
@@ -139,12 +172,14 @@ export async function pickFromDrive(): Promise<File[]> {
   const P = g.google.picker
   // la ventana modal vive en la capa superior y taparía el selector: se oculta mientras se elige
   const dlg = document.querySelector<HTMLDialogElement>('dialog[open]'); dlg?.close()
-  const docs = await new Promise<{ id: string; name: string; mimeType: string }[]>(ok => {
+  let docs: { id: string; name: string; mimeType: string }[] = []
+  try {
+  docs = await new Promise<typeof docs>(ok => {
     const v = new P.DocsView(P.ViewId.DOCS_IMAGES).setIncludeFolders(true).setSelectFolderEnabled(false)
     new P.PickerBuilder().addView(v).enableFeature(P.Feature.MULTISELECT_ENABLED).setOAuthToken(token).setAppId(GOOGLE_PROJECT_NUMBER).setLocale('es').setOrigin(location.origin).setTitle('Elige fotos de tu ropa')
       .setCallback((d: any) => { if (d.action === P.Action.PICKED) ok(d.docs); else if (d.action === P.Action.CANCEL) ok([]) }).build().setVisible(true)
   })
-  if (dlg?.isConnected) dlg.showModal()
+  } finally { if (dlg?.isConnected) dlg.showModal() }
   return Promise.all(docs.map(async d => { const b = await download(d.id); return new File([b], d.name, { type: d.mimeType }) }))
 }
 export type { Item, Photo, Look }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { CloudSun, Share2, Trash2 } from 'lucide-react'
@@ -7,15 +7,15 @@ import { allItems, findItem, getBlob, patch, remove, useStore } from '../lib/sto
 import { wearAll } from '../lib/wear'
 import { hasKey, stylist, type Advice } from '../lib/gemini'
 import type { Item, Look } from '../lib/types'
-import { Chips, Pic, calm, fail } from '../ui/bits'
+import { Chips, Pic, calm, fail, toast } from '../ui/bits'
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'], WK: Occ[] = ['oficina', 'oficina', 'diario', 'oficina', 'salir', 'deporte', 'diario']
 export function Combine() {
   const s = useStore(x => x), items = allItems(s).filter(i => i.owned), [occ, setOcc] = useState<Occ>('diario'), [temp, setTemp] = useState(22), [rain, setRain] = useState(false), [anchor, setAnchor] = useState(''), [mode, setMode] = useState<'hoy' | 'semana'>('hoy'), [days, setDays] = useState<Occ[]>(WK), [ask, setAsk] = useState(''), [ai, setAi] = useState<Advice | null>(null), [wait, setWait] = useState(false), [locB, setLocB] = useState(false)
-  const lack = missing(items), ctx: Ctx = { occ, temp, rain, anchor: anchor || undefined, profile: s.profile }
-  const list = useMemo(() => mode === 'hoy' ? suggest(items, ctx) : week(items, { ...ctx, anchor: undefined }, days), [items.map(i => i.id + i.updatedAt).join(), occ, temp, rain, anchor, mode, days, s.profile])
+  const dt = useDeferredValue(temp), lack = missing(items), ctx: Ctx = { occ, temp: dt, rain, anchor: anchor || undefined, profile: s.profile }
+  const list = useMemo(() => mode === 'hoy' ? suggest(items, ctx) : week(items, { ...ctx, anchor: undefined }, days), [items.map(i => i.id + i.updatedAt).join(), occ, dt, rain, anchor, mode, days, s.profile])
   const box = useRef<HTMLDivElement>(null)
   useGSAP(() => { if (!calm()) gsap.from('.outfit', { y: 26, opacity: 0, duration: .45, stagger: .05, ease: 'power3.out', clearProps: 'all' }) }, { scope: box, dependencies: [list, ai] })
-  const go = (ids: string[]) => { wearAll(ids); patch({ view: 'probador' }); scrollTo({ top: 0 }) }
+  const go = (ids: string[]) => { const left = ids.filter(i => findItem(s, i)); if (!left.length) return toast('Las prendas de ese look ya no están en tu armario', true); if (left.length < ids.length) toast('Algunas prendas de ese look ya no están'); wearAll(left); patch({ view: 'probador' }); scrollTo({ top: 0 }) }
   return <div className="page" ref={box}>
     <header className="ph-h"><div><h1>¿Qué me pongo?</h1><p>Solo con tu ropa. Si falta algo, te lo digo.</p></div><Chips label="Plan" value={mode} options={[{ id: 'hoy', label: 'Para hoy' }, { id: 'semana', label: 'La semana' }]} onPick={v => { setMode(v); setAi(null) }} /></header>
     <div className="controls">

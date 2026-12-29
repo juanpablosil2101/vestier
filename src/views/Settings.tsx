@@ -17,10 +17,10 @@ export function Settings() {
         : <button className="btn main" onClick={go} disabled={b}>{b ? 'Esperando a Google' : 'Conectar mi Google Drive'}</button>}
     </section>
     <section className="set"><h2>Sobre ti</h2>
-      <label className="fld tape">Estatura (cm)<input type="number" inputMode="numeric" min={120} max={220} defaultValue={p.heightCm ?? ''} onBlur={e => { const v = +e.target.value; if (!e.target.value || (v >= 120 && v <= 220)) saveProfile({ heightCm: v || undefined }); else toast('Escribe la estatura en centímetros, por ejemplo 170', true) }} /></label>
+      <label className="fld tape">Estatura (cm)<input type="number" inputMode="numeric" min={120} max={220} key={p.heightCm} defaultValue={p.heightCm ?? ''} onBlur={e => { const v = +e.target.value; if (!e.target.value || (v >= 120 && v <= 220)) saveProfile({ heightCm: v || undefined }); else toast('Escribe la estatura en centímetros, por ejemplo 170', true) }} /></label>
       <div className="lab">Cómo te gusta el corte</div><Chips label="Corte" value={p.fit} options={[{ id: 'ajustado', label: 'Ajustado' }, { id: 'regular', label: 'Regular' }, { id: 'amplio', label: 'Amplio' }]} onPick={fit => saveProfile({ fit })} />
       <div className="lab">Metales</div><Chips label="Metales" value={p.metal} options={[{ id: 'dorado', label: 'Dorado' }, { id: 'plateado', label: 'Plateado' }, { id: 'ambos', label: 'Los dos' }]} onPick={metal => saveProfile({ metal })} />
-      <label className="fld">Colores que no usarías<input defaultValue={p.avoid.join(', ')} placeholder="Ej. naranja, fucsia" onBlur={e => saveProfile({ avoid: e.target.value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) })} /></label>
+      <label className="fld">Colores que no usarías<input key={p.avoid.join()} defaultValue={p.avoid.join(', ')} placeholder="Ej. naranja, fucsia" onBlur={e => saveProfile({ avoid: e.target.value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) })} /></label>
     </section>
     <section className="set"><h2><KeyRound size={22} />Gemini, opcional</h2>
       <p>Con una clave, Gemini describe cada prenda al subirla y responde pedidos libres. Ese uso es gratuito dentro de su cupo; en el nivel gratuito Google puede usar lo que envías para mejorar sus productos.</p>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { Camera, Download, Heart, ImagePlus, RotateCcw, Shuffle, Sparkles, User, Video, X } from 'lucide-react'
@@ -20,6 +20,9 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
   const show = cat === 'todo' ? items : items.filter(i => i.cat === cat)
   const box = useRef<HTMLDivElement>(null)
   useGSAP(() => { gsap.from('.panel', { y: 14, opacity: 0, duration: .4, ease: 'power2.out', clearProps: 'all' }) }, { scope: box, dependencies: [cur?.id] })
+  // la foto con IA corresponde a un conjunto exacto: si cambia, se retira
+  const first = useRef(true); useEffect(() => { if (first.current) { first.current = false; return } setRes(null) }, [s.worn, ph.id])
+  const title = useRef<HTMLHeadingElement>(null); useEffect(() => { if (sel) title.current?.focus({ preventScroll: true }) }, [sel])
   const swap = async (f: () => void) => { const c = st.current?.curtain; setRes(null); await c?.close(); f(); setTimeout(() => c?.open(), 120) }
   const shuffle = () => swap(() => { const all = suggest(items.filter(i => i.owned), { occ: 'diario', temp: 20, profile: s.profile }, 14), now = getState().worn.join(), pool = all.filter(o => o.ids.join() !== now); if (!pool.length) return toast('Agrega más prendas para poder combinar', true); wearAll(pool[Math.floor(Math.random() * Math.min(pool.length, 12))].ids) })
   const like = async () => {
@@ -48,9 +51,11 @@ export function Fitting({ onAdd, onEdit }: { onAdd: () => void; onEdit: (i: Item
     <section className="side">
       {ph.demo && !live && <button className="callout" onClick={() => setPhoto(true)}><ImagePlus size={22} /><span><b>Este es un modelo de muestra.</b> Sube tu foto de cuerpo entero para verte tú.</span></button>}
       <div className="panel">
-        <h2>{cur ? cur.name : 'Llevas puesto'}</h2>
+        <h2 ref={title} tabIndex={-1}>{cur ? cur.name : 'Llevas puesto'}</h2>
         {cur ? <div className="adj">
           <p className="hint">Arrástrala en el espejo. Con dos dedos la agrandas o giras.</p>
+          <label>Lado<input type="range" min={-.4} max={.4} step={.004} value={adj.dx} onChange={e => set({ dx: +e.target.value })} /></label>
+          <label>Altura<input type="range" min={-.5} max={.5} step={.004} value={adj.dy} onChange={e => set({ dy: +e.target.value })} /></label>
           <label>Tamaño<input type="range" min={.7} max={1.4} step={.01} value={adj.s} onChange={e => set({ s: +e.target.value })} /></label>
           <label>Largo<input type="range" min={.7} max={1.4} step={.01} value={adj.sy} onChange={e => set({ sy: +e.target.value })} /></label>
           <label>Giro<input type="range" min={-.4} max={.4} step={.005} value={adj.r} onChange={e => set({ r: +e.target.value })} /></label>

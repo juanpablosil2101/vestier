@@ -128,3 +128,4 @@ input[type=range]{accent-color:var(--velvet);width:100%;min-height:32px}input[ty
 }
 @media(max-width:380px){.cloud span{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px clamp(14px,2.4vw,32px);background:#fff6d9;border-bottom:3px solid var(--tape)}.banner p{flex:1;min-width:240px;font-weight:550}main:focus,h2:focus{outline:none}

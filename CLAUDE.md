@@ -26,4 +26,4 @@ App estática (Vite, React, TypeScript, GSAP, WebGL2). Publica en GitHub Pages c
 6. Antes de publicar: `npm test`, `npm run build` y revisar capturas en escritorio y celular.
 7. Los modelos de Google e imagen cambian de nombre: se actualizan en `config.ts` tras consultar la documentación.
 
-Agentes en `.claude/agents/`, skills de GSAP en `.claude/skills/`. Decisiones en `docs/DECISIONES.md`, pendientes en `docs/ESTADO.md`.
+Agentes en `.claude/agents/`, skills de GSAP en `.claude/skills/`. Decisiones en `docs/DECISIONES.md`, estado y pendientes en `docs/ESTADO.md`, prompt en `docs/PROMPT_MAESTRO.md`.

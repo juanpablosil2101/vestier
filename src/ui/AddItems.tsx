@@ -30,12 +30,12 @@ export function AddItems({ first, onClose }: { first: File[]; onClose: () => voi
   }
   useEffect(() => { if (!started.current) { started.current = true; add(first) } }, [])
   const ai = async (d: Draft) => { up(d.id, { state: 'proceso', msg: 'Preparando el recortador IA' }); try { const c = await aiCut(resize(d.src, 1100), (_, m) => up(d.id, { msg: m })); await finish(d.id, trim(c).cv, 'ia', false) } catch (e) { up(d.id, { state: 'listo', msg: undefined }); fail(new Error('El recortador IA no pudo abrir en este dispositivo. Prueba en un computador o fotografía la prenda sobre un fondo liso.')); console.error(e) } }
-  const save = async () => {
+  const save = async () => { try {
     for (const d of list) if (d.cut) { const c = resize(d.cut, 1000), colors = dominant(ctx(c).getImageData(0, 0, c.width, c.height).data); await putBlob(d.id, await toBlob(c)); const i: Item = { id: d.id, name: d.name.trim() || `${CATS.find(x => x.id === d.cat)!.label} ${colors[0].name}`, cat: d.cat, colors, formal: d.formal, warmth: d.warmth, pattern: d.pattern, owned: d.owned, widthCm: d.widthCm, updatedAt: 0 }; saveItem(i) }
     toast(list.length === 1 ? 'Prenda guardada' : `${list.length} prendas guardadas`); onClose()
-  }
+  } catch (e) { fail((e as Error).name === 'QuotaExceededError' ? new Error('No queda espacio en este dispositivo. Libera espacio e inténtalo otra vez; tus prendas siguen aquí.') : e) } }
   const ready = list.length > 0 && list.every(d => d.state === 'listo')
-  return <Sheet title="Agregar ropa" onClose={onClose} wide>
+  return <Sheet title="Agregar ropa" onClose={onClose} wide guard={list.length ? 'Hay prendas sin guardar.' : undefined}>
     <div className="row">
       <FileBtn capture="environment" onFiles={add}><Camera size={18} />Tomar foto</FileBtn>
       <FileBtn multiple onFiles={add}><Images size={18} />Elegir fotos</FileBtn>
@@ -92,6 +92,6 @@ export function EditItem({ item, onClose, onDelete }: { item: Item; onClose: () 
       <Fields v={v} on={p => setV({ ...v, ...p })} />
       {v.cat === 'top' && <label className="ck"><input type="checkbox" checked={!!v.tucked} onChange={e => setV({ ...v, tucked: e.target.checked })} />Usarla por dentro del pantalón</label>}
     </div></div>
-    <footer>{sure ? <button className="btn danger" onClick={onDelete}>Sí, borrar la prenda</button> : <button className="btn" onClick={() => setSure(true)}><Trash2 size={17} />Borrar</button>}<button className="btn main" onClick={() => { saveItem({ ...v, name: v.name.trim() || item.name }); toast('Cambios guardados'); onClose() }}>Guardar cambios</button></footer>
+    <footer>{sure ? <button className="btn danger" onClick={onDelete}>Sí, borrar la prenda</button> : <button className="btn" onClick={() => setSure(true)}><Trash2 size={17} />Borrar</button>}<button className="btn main" onClick={() => { saveItem({ id: v.id, name: v.name.trim() || item.name, cat: v.cat, formal: v.formal, warmth: v.warmth, pattern: v.pattern, owned: v.owned, widthCm: v.widthCm, tucked: v.tucked, colors: v.colors, updatedAt: 0 }); toast('Cambios guardados'); onClose() }}>Guardar cambios</button></footer>
   </Sheet>
 }

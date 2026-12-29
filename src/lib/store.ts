@@ -1,4 +1,4 @@
-import { createStore, del, entries, get, set, clear, type UseStore } from 'idb-keyval'
+import { createStore, del, entries, get, getMany, set, setMany, clear, type UseStore } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
 import type { Adj, Item, Look, Photo, Profile } from './types'
 import { DEMO_ITEMS, DEMO_PHOTOS } from './demo'
@@ -6,11 +6,13 @@ import { DEMO_ITEMS, DEMO_PHOTOS } from './demo'
  * Estado local (IndexedDB) separado por cuenta: el armario de cada persona vive en su propio espacio
  * aunque compartan dispositivo. Drive es la copia maestra cuando está conectado.
  */
-export interface Tomb { id: string; driveId: string }
+export interface Tomb { id: string; driveId?: string }
+/** Prendas que desaparecieron de Drive en bloque: se pregunta antes de borrar aquí. */
+export interface Gone { kind: 'items' | 'photos' | 'looks'; ids: string[] }
 export interface State {
   ready: boolean; account: string; items: Item[]; photos: Photo[]; looks: Look[]; profile: Profile; tombs: Tomb[]
   adj: Record<string, Adj>; photoId: string; worn: string[]; hideDemo: boolean; demoPhoto?: boolean
-  drive: 'off' | 'on' | 'sync' | 'error'; driveMsg?: string; view: View
+  drive: 'off' | 'on' | 'sync' | 'error'; driveMsg?: string; gone?: Gone[]; view: View
 }
 export type View = 'probador' | 'armario' | 'combinar' | 'color' | 'ajustes'
 const P0: Profile = { avoid: [], updatedAt: 0 }
@@ -18,16 +20,26 @@ const blank = (account: string): State => ({ ready: false, account, items: [], p
 let S = blank('local'), db: UseStore = createStore('vestier-local', 'kv')
 const L = new Set<() => void>()
 const KEEP = ['items', 'photos', 'looks', 'profile', 'tombs', 'adj', 'photoId', 'worn', 'hideDemo', 'demoPhoto'] as const
-let timer = 0
-const persist = () => { clearTimeout(timer); const d = db, s = S; timer = window.setTimeout(() => { set('state', Object.fromEntries(KEEP.map(k => [k, s[k]])), d).catch(() => { }) }, 200) }
+type Key = typeof KEEP[number]
+/** Cada campo se guarda aparte y solo si cambió: dos pestañas abiertas no se pisan. */
+let timer = 0; const pend = new Set<Key>(), ch = 'BroadcastChannel' in globalThis ? new BroadcastChannel('vestier') : null
+let onFull = (_: unknown) => { }
+export const onStorageError = (f: (e: unknown) => void) => { onFull = f }
+export async function flush() { clearTimeout(timer); if (!pend.size) return; const d = db, s = S, k = [...pend]; pend.clear(); try { await setMany(k.map(x => ['s:' + x, s[x]] as [string, unknown]), d); ch?.postMessage({ acc: s.account, k }) } catch (e) { k.forEach(x => pend.add(x)); onFull(e) } }
+const persist = () => { clearTimeout(timer); timer = window.setTimeout(flush, 60) }
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { flush() })
+if (ch) ch.onmessage = async e => { const { acc, k } = e.data as { acc: string; k: Key[] }; if (acc !== S.account) return; const v = await getMany(k.map(x => 's:' + x), db), n = Object.fromEntries(k.map((x, i) => [x, v[i]]).filter(([x, y]) => y !== undefined && !pend.has(x as Key))); if (acc === S.account) { S = { ...S, ...n }; L.forEach(f => f()) } }
 export const getState = () => S
-export function patch(p: Partial<State> | ((s: State) => Partial<State>)) { S = { ...S, ...(typeof p === 'function' ? p(S) : p) }; persist(); L.forEach(f => f()) }
+export function patch(p: Partial<State> | ((s: State) => Partial<State>)) { const o = S; S = { ...S, ...(typeof p === 'function' ? p(S) : p) }; let c = false; for (const k of KEEP) if (S[k] !== o[k]) { pend.add(k); c = true } if (c) persist(); L.forEach(f => f()) }
 export const useStore = <T,>(f: (s: State) => T): T => useSyncExternalStore(c => { L.add(c); return () => L.delete(c) }, () => f(S))
 
 const safe = (a: string) => a.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+export const handle = () => db
 export async function openAccount(account: string) {
+  await flush()
   db = createStore('vestier-' + safe(account), 'kv')
-  const s = await get('state', db).catch(() => undefined) as Partial<State> | undefined
+  const old = await get('state', db).catch(() => undefined) as Partial<State> | undefined, vals = await getMany(KEEP.map(k => 's:' + k), db).catch(() => [] as unknown[])
+  const s = { ...old, ...Object.fromEntries(KEEP.map((k, i) => [k, vals[i]]).filter(x => x[1] !== undefined)) } as Partial<State>
   const v = S.view; S = { ...blank(account), ...s, account, ready: true, view: v }
   urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); L.forEach(f => f())
 }
@@ -42,13 +54,13 @@ export async function adoptLocal(account: string) {
   if (!own(prev.items).length && !own(prev.photos).length && !prev.looks.length && !prev.profile.updatedAt) return
   for (const [k, v] of all) if (String(k).startsWith('b:')) await set(k, v, db)
   const mark = <T extends object>(a: T[]) => a.map(x => ({ ...x, dirty: true, driveId: undefined }))
-  patch(s => ({ items: [...s.items, ...mark(prev.items)], photos: [...s.photos, ...mark(prev.photos)], looks: [...s.looks, ...mark(prev.looks)], profile: s.profile.updatedAt >= prev.profile.updatedAt ? s.profile : prev.profile, adj: { ...prev.adj, ...s.adj }, photoId: s.photos.length ? s.photoId : prev.photoId, worn: prev.worn }))
-  await clear(from)
+  patch(s => ({ items: [...s.items, ...mark(prev.items)], photos: [...s.photos, ...mark(prev.photos)], looks: [...s.looks, ...mark(prev.looks)], profile: mergeProfile(s.profile, prev.profile), adj: { ...prev.adj, ...s.adj }, photoId: s.photos.length ? s.photoId : prev.photoId, worn: prev.worn }))
+  await flush(); if (!pend.size) await clear(from) // solo se limpia cuando la copia nueva quedó escrita
 }
 /* ---- binarios ---- */
 const urls = new Map<string, string>()
-export const putBlob = async (id: string, b: Blob) => { await set('b:' + id, b, db); const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id) } }
-export const getBlob = (id: string) => get<Blob>('b:' + id, db)
+export const putBlob = async (id: string, b: Blob, d = db) => { await set('b:' + id, b, d); const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id) } }
+export const getBlob = (id: string, d = db) => get<Blob>('b:' + id, d)
 export const delBlob = (id: string) => del('b:' + id, db)
 export async function urlOf(x: { id: string; url?: string }): Promise<string> {
   if (x.url) return x.url
@@ -65,16 +77,29 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 let onChange = () => { }
 export const setSync = (f: () => void) => { onChange = f }
 export const touch = () => onChange()
-export function saveItem(i: Item) { const n = { ...i, updatedAt: Date.now(), dirty: true }; patch(s => ({ items: s.items.some(x => x.id === i.id) ? s.items.map(x => x.id === i.id ? n : x) : [n, ...s.items] })); touch() }
-export function savePhoto(p: Photo) { const n = { ...p, updatedAt: Date.now(), dirty: true }; patch(s => ({ photos: s.photos.some(x => x.id === p.id) ? s.photos.map(x => x.id === p.id ? n : x) : [n, ...s.photos], photoId: p.id })); touch() }
-export function saveLook(l: Look) { const n = { ...l, updatedAt: Date.now(), dirty: true }; patch(s => ({ looks: s.looks.some(x => x.id === l.id) ? s.looks.map(x => x.id === l.id ? n : x) : [n, ...s.looks] })); touch() }
-export function saveProfile(p: Partial<Profile>) { patch(s => ({ profile: { ...s.profile, ...p, updatedAt: Date.now() } })); touch() }
-export function remove(kind: 'items' | 'photos' | 'looks', id: string) {
-  patch(s => {
-    const x = (s[kind] as { id: string; driveId?: string }[]).find(i => i.id === id)
-    return { [kind]: (s[kind] as { id: string }[]).filter(i => i.id !== id), tombs: x?.driveId ? [...s.tombs, { id, driveId: x.driveId }] : s.tombs, worn: s.worn.filter(w => w !== id), photoId: kind === 'photos' && s.photoId === id ? 'demo-a' : s.photoId } as Partial<State>
-  })
-  delBlob(id); delBlob(id + ':mask'); touch()
+type Rec = { id: string; updatedAt: number; dirty?: boolean; driveId?: string }
+const put = (k: 'items' | 'photos' | 'looks', r: Rec) => { patch(s => { const l = s[k] as Rec[], o = l.find(x => x.id === r.id), n = { ...o, ...r, driveId: o?.driveId ?? r.driveId, updatedAt: Date.now(), dirty: true }; return { [k]: o ? l.map(x => x.id === r.id ? n : x) : [n, ...l] } as Partial<State> }); flush(); try { navigator.storage?.persist?.() } catch { } touch() }
+export const saveItem = (i: Item) => put('items', i)
+export function savePhoto(p: Photo) { put('photos', p); patch({ photoId: p.id, demoPhoto: false }) }
+export const saveLook = (l: Look) => put('looks', l)
+/** El perfil se fusiona campo por campo: gana el cambio más reciente de cada uno. */
+export function mergeProfile(a: Profile, b: Profile): Profile {
+  const at = (p: Profile, k: string) => p.at?.[k] ?? (k in p ? p.updatedAt : 0), out: Record<string, unknown> = {}, t: Record<string, number> = {}
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(a.at ?? {}), ...Object.keys(b.at ?? {})])) { if (k === 'at' || k === 'updatedAt') continue; const w = at(b, k) > at(a, k) ? b : a, v = (w as unknown as Record<string, unknown>)[k]; t[k] = at(w, k); if (v !== undefined) out[k] = v }
+  return { avoid: [], ...out, at: t, updatedAt: Math.max(a.updatedAt, b.updatedAt) } as Profile
 }
-/* ---- claves: solo en este dispositivo, nunca en Drive ---- */
-export const secret = { get: (k: string) => { try { return localStorage.getItem('vestier_' + k) || '' } catch { return '' } }, set: (k: string, v: string) => { try { v ? localStorage.setItem('vestier_' + k, v) : localStorage.removeItem('vestier_' + k) } catch { } } }
+export function saveProfile(p: Partial<Profile>) {
+  const o = S.profile as unknown as Record<string, unknown>, ch = Object.entries(p).filter(([k, v]) => JSON.stringify(o[k]) !== JSON.stringify(v)); if (!ch.length) return
+  const now = Date.now(); patch(s => ({ profile: { ...s.profile, ...p, at: { ...s.profile.at, ...Object.fromEntries(ch.map(([k]) => [k, now])) }, updatedAt: now } })); touch()
+}
+export function remove(kind: 'items' | 'photos' | 'looks', id: string) {
+  patch(s => { const x = (s[kind] as Rec[]).find(i => i.id === id); return { [kind]: (s[kind] as Rec[]).filter(i => i.id !== id), tombs: s.account === 'local' ? s.tombs : [...s.tombs, { id, driveId: x?.driveId }], worn: s.worn.filter(w => w !== id), photoId: kind === 'photos' && s.photoId === id ? 'demo-a' : s.photoId } as Partial<State> })
+  flush(); delBlob(id); delBlob(id + ':mask'); touch()
+}
+/* ---- claves: solo en este dispositivo y separadas por persona, nunca en Drive ---- */
+const ls = (k: string, v?: string | null) => { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } return '' }
+export const secret = {
+  get: (k: string) => ls('vestier_' + k + ':' + S.account), set: (k: string, v: string) => { ls('vestier_' + k + ':' + S.account, v || null) },
+  /** Al conectar Drive, la clave puesta sin cuenta pasa a esa cuenta. */
+  adopt: (k: string) => { for (const o of ['vestier_' + k, 'vestier_' + k + ':local']) { const v = ls(o); if (v && !secret.get(k)) secret.set(k, v); ls(o, null) } },
+}
