@@ -14,7 +14,7 @@ export function PhotoSheet({ onClose }: { onClose: () => void }) {
       savePhoto({ id, name: 'Foto ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }), w: c.width, h: c.height, pose, updatedAt: 0 }); toast('Listo, ya estás en el espejo'); if (n.length) setNotes(n); else onClose()
     } catch (e) { fail(e) } setMsg('')
   }
-  useEffect(() => { import('../lib/vision').then(v => v.poser('IMAGE')).catch(() => { }) }, [])
+  useEffect(() => { import('../lib/vision').then(v => v.warm()).catch(() => { }) }, [])
   return <Sheet title="Tu foto en el espejo" onClose={onClose}>
     <p>Usa una foto de cuerpo entero, de frente, con ropa ajustada, los brazos un poco separados y los pies visibles.</p>
     <div className="row"><FileBtn className="btn main" onFiles={add}><Images size={18} />Elegir foto</FileBtn><FileBtn capture="environment" onFiles={add}><Camera size={18} />Tomar foto</FileBtn></div>

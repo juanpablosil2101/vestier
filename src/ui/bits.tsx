@@ -20,7 +20,10 @@ export const fail = (e: unknown) => { console.error(e); toast((e as Error)?.mess
 export function Toasts() {
   const [l, s] = useState<T[]>([])
   useEffect(() => { push = t => { s(x => [...x.slice(-2), t]); setTimeout(() => s(x => x.filter(y => y.id !== t.id)), t.bad ? 7000 : 3200) } }, [])
-  return <div className="toasts" role="status" aria-live="polite">{l.map(t => <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>{t.m}</div>)}</div>
+  const box = useRef<HTMLDivElement>(null)
+  // popover: se muestra también por encima de una ventana abierta
+  useEffect(() => { const b = box.current; if (!b?.showPopover) return; if (b.matches(':popover-open')) b.hidePopover(); if (l.length) b.showPopover() }, [l])
+  return <div ref={box} popover="manual" className="toasts" role="status" aria-live="polite">{l.map(t => <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>{t.m}</div>)}</div>
 }
 export const Chips = <V extends string | number>({ value, options, onPick, label }: { value?: V; options: { id: V; label: string }[]; onPick: (v: V) => void; label: string }) => <div className="chips" role="group" aria-label={label}>{options.map(o => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onPick(o.id)}>{o.label}</button>)}</div>
 export const FileBtn = ({ children, onFiles, multiple, capture, className = 'btn', accept = 'image/*' }: { children: ReactNode; onFiles: (f: File[]) => void; multiple?: boolean; capture?: 'user' | 'environment'; className?: string; accept?: string }) =>

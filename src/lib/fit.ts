@@ -119,10 +119,10 @@ export function body(pose: Pose, W: number, H: number): Body {
   const pr = (l: number, r: number): [P2, P2] => flip ? [p(l), p(r)] : [p(r), p(l)]
   const sh = pr(11, 12), hip = pr(23, 24), sc = mixp(sh[0], sh[1], .5), hc = mixp(hip[0], hip[1], .5)
   const eye = pr(2, 5), an = pr(27, 28), toe = pr(31, 32)
-  const sw = dist(sh[0], sh[1]), T = Math.max(dist(sc, hc), sw * .9)
+  const sw = dist(sh[0], sh[1]), T = Math.max(dist(sc, hc), sw * .85)
   const feet = Math.max(toe[0][1], toe[1][1], an[0][1], an[1][1]), full = Math.max(feet - (eye[0][1] + eye[1][1]) / 2, T * 2.2) / .93
   const ids = flip ? [[13, 15], [14, 16]] : [[14, 16], [13, 15]]
-  return { sh, el: pr(13, 14), wr: pr(15, 16), hand: pr(19, 20), hip, kn: pr(25, 26), an, toe, eye, ear: pr(7, 8), nose: p(0), sw, bw: Math.max(dist(hip[0], hip[1]) * 2, sw * .68), T, H: full, u: unit(sub(sh[1], sh[0])), n: unit(sub(hc, sc)), sc, hc, armOk: [v(ids[0][0]) > .35, v(ids[1][0]) > .35], legOk: v(25) > .35 && v(26) > .35 && v(27) > .25, W, Hh: H }
+  return { sh, el: pr(13, 14), wr: pr(15, 16), hand: pr(19, 20), hip, kn: pr(25, 26), an, toe, eye, ear: pr(7, 8), nose: p(0), sw, bw: Math.max(dist(hip[0], hip[1]) * 1.86, sw * .68), T, H: full, u: unit(sub(sh[1], sh[0])), n: unit(sub(hc, sc)), sc, hc, armOk: [v(ids[0][0]) > .35, v(ids[1][0]) > .35], legOk: v(25) > .35 && v(26) > .35 && v(27) > .25, W, Hh: H }
 }
 export const pxPerCm = (b: Body, heightCm?: number) => heightCm ? b.H / heightCm : 0
 
@@ -137,19 +137,19 @@ export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: nu
   if ((k.kind === 'top' || k.kind === 'dress') && k.tip && k.arm && k.hem) {
     const gs = mixp(k.tip[0], k.tip[1], .5), gw = Math.abs(k.tip[1][0] - k.tip[0][0]), gChest = Math.abs(k.arm[1][0] - k.arm[0][0])
     const over = cat === 'capa' ? 1.07 : 1
-    let s = k.strap ? b.sw * .96 / gChest : b.sw * 1.18 * over / gw
+    let s = k.strap ? b.sw * 1.06 / gChest : b.sw * 1.27 * over / gw
     s = (real(gChest) || s) * ease
-    const C = add(b.sc, b.n, k.strap ? -b.sw * .02 : -b.sw * (cat === 'capa' ? .085 : .045))
+    const C = add(b.sc, b.n, k.strap ? -b.sw * .02 : -b.sw * (cat === 'capa' ? .13 : .085))
     // el largo se modera para que un corte normal no quede ni recortado ni a la rodilla
     let sy = s; const L = (k.hem[0][1] - gs[1]) * s
-    if (k.kind === 'top' && !opt.cm) sy = s * Math.max(.8, Math.min(1.28, Math.max(b.T * 1.12, Math.min(b.T * 1.36, L)) / L))
+    if (k.kind === 'top' && !opt.cm) sy = s * Math.max(.8, Math.min(1.28, Math.max(b.T * 1.24, Math.min(b.T * 1.54, L)) / L))
     if (k.kind === 'dress' && b.legOk) sy = s * Math.min(1, (b.an[0][1] - C[1]) * 1.0 / L)
     const m = (p: P2): P2 => add(add(C, b.u, (p[0] - gs[0]) * s), b.n, (p[1] - gs[1]) * sy)
     const tip: [P2, P2] = k.strap ? [add(m(k.tip[0]), b.u, 0), m(k.tip[1])] : [m(k.tip[0]), m(k.tip[1])]
     if (k.strap) for (const i of [0, 1]) tip[i] = add(add(b.sh[i], b.u, (i ? -1 : 1) * b.sw * .2), b.n, -b.sw * .1)
     out.push([k.tip[0], tip[0]], [k.tip[1], tip[1]], [k.arm[0], m(k.arm[0])], [k.arm[1], m(k.arm[1])], [k.hem[0], m(k.hem[0])], [k.hem[1], m(k.hem[1])])
     if (k.neck) {
-      const rise = (gs[1] - (k.neck[0][1] + k.neck[1][1]) / 2) * s, up = b.sw * (rise > b.sw * .36 ? .34 : Math.max(cat === 'capa' ? .23 : .165, Math.min(cat === 'capa' ? .25 : .19, rise / b.sw)))
+      const rise = (gs[1] - (k.neck[0][1] + k.neck[1][1]) / 2) * s, up = b.sw * (rise > b.sw * .42 ? .44 : Math.max(cat === 'capa' ? .32 : .25, Math.min(cat === 'capa' ? .35 : .29, rise / b.sw)))
       const half = Math.max(b.sw * (cat === 'capa' ? .23 : .17), Math.min(b.sw * .27, Math.abs(k.neck[1][0] - k.neck[0][0]) * s / 2))
       for (const i of [0, 1]) out.push([k.neck[i], add(add(b.sc, b.u, (i ? 1 : -1) * half), b.n, -up)])
     }
@@ -164,11 +164,11 @@ export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: nu
     const gw = Math.abs(k.waist[1][0] - k.waist[0][0]), c0 = mixp(k.waist[0], k.waist[1], .5)
     let s = (real(gw) || b.bw * .98 / gw) * ease
     if (k.kind === 'legs' && k.crotch && k.hip && k.leg) {
-      const cr = add(b.hc, b.n, b.T * .12), rise = Math.min((k.crotch[1] - k.waist[0][1]) * s, b.T * .55), wc = add(cr, b.n, -rise)
+      const cr = add(b.hc, b.n, b.T * .2), rise = Math.min((k.crotch[1] - k.waist[0][1]) * s, b.T * .62), wc = add(cr, b.n, -rise)
       const hw = Math.max((k.hip[1][0] - k.hip[0][0]) * s, b.bw * .99) / 2
       return [[k.waist[0], add(wc, b.u, -gw * s / 2)], [k.waist[1], add(wc, b.u, gw * s / 2)], [k.crotch, cr], [k.hip[0], add(cr, b.u, -hw)], [k.hip[1], add(cr, b.u, hw)]]
     }
-    const wc = add(b.hc, b.n, -b.T * .34), L = k.hem![0][1] * s, max = b.legOk ? (b.an[0][1] - wc[1]) : b.T * 2, sy = s * Math.min(1, max / L)
+    const wc = add(b.hc, b.n, -b.T * .25), L = k.hem![0][1] * s, max = b.legOk ? (b.an[0][1] - wc[1]) : b.T * 2, sy = s * Math.min(1, max / L)
     const m = (p: P2, min = 0): P2 => { const dx = (p[0] - c0[0]) * s; return add(add(wc, b.u, Math.sign(dx) * Math.max(Math.abs(dx), min)), b.n, (p[1] - c0[1]) * sy) }
     return [[k.waist[0], m(k.waist[0])], [k.waist[1], m(k.waist[1])], [k.mid![0], m(k.mid![0], b.bw * .54)], [k.mid![1], m(k.mid![1], b.bw * .54)], [k.hem![0], m(k.hem![0])], [k.hem![1], m(k.hem![1])]]
   }
@@ -177,7 +177,7 @@ export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: nu
   if (cat === 'calzado') {
     if (k.kind === 'pair' && k.halves) {
       k.halves.forEach((q, i) => {
-        const w = b.H * .079 * ease, h = w * (q[3] - q[1]) / Math.max(1, q[2] - q[0]), bot = Math.max(b.toe[i][1], b.an[i][1] + b.H * .045) + b.H * .017, cx = b.an[i][0] * .45 + b.toe[i][0] * .55
+        const w = b.H * .09 * ease, h = w * (q[3] - q[1]) / Math.max(1, q[2] - q[0]), bot = Math.max(b.toe[i][1], b.an[i][1] + b.H * .045) + b.H * .002, cx = b.an[i][0] * .3 + b.toe[i][0] * .7
         out.push([[q[0], q[1]], [cx - w / 2, bot - h]], [[q[2], q[1]], [cx + w / 2, bot - h]], [[q[0], q[3]], [cx - w / 2, bot]], [[q[2], q[3]], [cx + w / 2, bot]])
       })
       return out
@@ -188,7 +188,7 @@ export function targets(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: nu
   if (cat === 'gorra') { const w = ed * 1.34 * ease, h = Math.min(w * asp, w * .76); return boxPairs(k, add(ec, dn, -h / 2 + ed * .0), w, h, rot) }
   if (cat === 'gafas') { const w = ed * 1.02 * ease; return boxPairs(k, add(ec, dn, ed * .04), w, w * asp, rot) }
   if (cat === 'bolso') { const w = Math.min(b.sw * .82, b.H * .2 / asp * 1.1) * ease, h = w * asp, g = mixp(b.wr[1], b.hand[1], .75); return boxPairs(k, [g[0], g[1] + h / 2 - h * .05], w, h) }
-  if (cat === 'cinturon') { const w = b.bw * 1.0 * ease; return boxPairs(k, add(b.hc, b.n, -b.T * .3), w, w * asp, srot) }
+  if (cat === 'cinturon') { const w = b.bw * 1.0 * ease; return boxPairs(k, add(b.hc, b.n, -b.T * .2), w, w * asp, srot) }
   if (cat === 'reloj') { const t = unit(sub(b.wr[0], b.el[0])), w = b.sw * .2 * ease; return boxPairs(k, add(b.wr[0], t, -b.sw * .03), w, Math.min(w * asp, w * 1.6), Math.atan2(t[1], t[0]) - Math.PI / 2) }
   if (cat === 'collar') { const w = b.sw * .5 * ease; return boxPairs(k, add(b.sc, b.n, w * asp / 2 - b.sw * .16), w, w * asp, srot) }
   const w = b.sw * .74 * ease; return boxPairs(k, add(b.sc, b.n, w * asp / 2 - b.sw * .28), w, w * asp, srot)
@@ -253,8 +253,8 @@ export function dress(k: Keys, b: Body, cat: Cat, opt: { cm?: number; ppc?: numb
         const a = along(pl, r * total), z = along(pl, r * total + b.sw * .12), y = along(pl, Math.max(0, r * total - b.sw * .12)), t = unit(sub(z.p, y.p)) // tangente suavizada en el codo
         const p = mixp(a.p, mixp(z.p, y.p, .5), .5)
         let nn: P2 = [-t[1], t[0]]; if ((nn[0] * b.u[0] + nn[1] * b.u[1]) * sg < 0) nn = [-nn[0], -nn[1]]
-        const wd = Math.abs((O[0] - I[0]) * gd[1] - (O[1] - I[1]) * gd[0]) * s, half = Math.max(wd, b.sw * (long ? .35 - .17 * r : .29)) / 2
-        return { s: src, d: mixp(mixp(I0, O0, c1), add(p, nn, (c1 * 2 - 1) * half), smooth(r / .3)) }
+        const wd = Math.abs((O[0] - I[0]) * gd[1] - (O[1] - I[1]) * gd[0]) * s, half = Math.max(wd, b.sw * (long ? .4 - .19 * r : .37)) / 2
+        return { s: src, d: mixp(mixp(I0, O0, c1), add(p, nn, (c1 * 2 - 1) * half), smooth(r / .42)) }
       }))
     })
     const E = k.edge!, sec = k.sleeve

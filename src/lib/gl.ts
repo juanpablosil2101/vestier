@@ -95,7 +95,7 @@ export class Mirror {
   /** Zonas del cuerpo que quedan por delante de la ropa. */
   bodyZones(b: Body) {
     this.hands = [...b.hand[0], ...b.hand[1]]; this.handR = b.sw * .3
-    this.neck = [b.sc[0] - b.n[0] * b.sw * .16, b.sc[1] - b.n[1] * b.sw * .16, b.sw * .2, b.sw * .12]; this.neckDepth = b.sw * .1
+    this.neck = [b.sc[0] - b.n[0] * b.sw * .24, b.sc[1] - b.n[1] * b.sw * .24, b.sw * .23, b.sw * .12]; this.neckDepth = b.sw * .13
   }
   blob(type = 'image/jpeg', q = .92) { this.render(); return new Promise<Blob>((ok, no) => this.cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo exportar la imagen.')), type, q)) }
 }

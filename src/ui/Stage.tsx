@@ -72,14 +72,15 @@ export function Stage({ ref, sel, onSel, live, onLiveError }: { ref?: Ref<StageA
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite usar la cámara aquí.')
       st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } }, audio: false }).catch(() => { throw new Error('No hay permiso para usar la cámara. Actívalo en el candado de la barra de direcciones.') })
       if (!on) return st.getTracks().forEach(t => t.stop())
-      v.srcObject = st; await v.play(); const { poser, toPose } = await import('../lib/vision'), P = await poser('VIDEO'); if (!on) return
+      v.srcObject = st; await v.play(); const P = await (await import('../lib/vision')).videoPose(); if (!on) return
       m.size(v.videoWidth, v.videoHeight); setRatio(v.videoWidth / v.videoHeight); m.free(m.photo); m.photo = m.tex(v, undefined, false); m.hasMask = false; m.live = true; setBusy(false)
       let sm: { x: number; y: number; v: number }[] | null = null, last = -1
-      const loop = () => {
-        if (!on) return; raf = requestAnimationFrame(loop); if (v.currentTime === last) return; last = v.currentTime
-        m.photo = m.tex(v, m.photo, false); const r = P.detectForVideo(v, performance.now()), l = r.landmarks[0]
-        if (l) { const p = toPose(l).pts; sm = sm ? p.map((q, i) => { const o = sm![i], k = Math.min(.85, .28 + Math.hypot(q.x - o.x, q.y - o.y) * 14); return { x: o.x + (q.x - o.x) * k, y: o.y + (q.y - o.y) * k, v: q.v } }) : p; B.current = body({ pts: sm }, m.W, m.H); E.current.forEach(place) }
-        m.layers.forEach(y => { y.a = l ? 1 : 0 }); dirty.current = true
+      const loop = async () => {
+        if (!on) return; if (v.currentTime === last) { raf = requestAnimationFrame(loop); return } last = v.currentTime
+        const pose = await P(v).catch(() => null); if (!on) return
+        m.photo = m.tex(v, m.photo, false)
+        if (pose) { const p = pose.pts; sm = sm ? p.map((q, i) => { const o = sm![i], k = Math.min(.85, .28 + Math.hypot(q.x - o.x, q.y - o.y) * 14); return { x: o.x + (q.x - o.x) * k, y: o.y + (q.y - o.y) * k, v: q.v } }) : p; B.current = body({ pts: sm }, m.W, m.H); E.current.forEach(place) }
+        m.layers.forEach(y => { y.a = pose ? 1 : 0 }); dirty.current = true; raf = requestAnimationFrame(loop)
       }; loop()
     })().catch(e => { if (on) { fail(e); onLiveError() } })
     return () => { on = false; cancelAnimationFrame(raf); st?.getTracks().forEach(t => t.stop()); m.live = false; m.layers.forEach(y => { y.a = 1 }) }

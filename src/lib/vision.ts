@@ -2,8 +2,12 @@ import { MODELS, MP_WASM } from './config'
 import { canvas, ctx, resize } from './img'
 import { rgbToLab, toneFromLab, labHex, type Lab } from './color'
 import type { Pose, Tone } from './types'
+import { hasWebGL2 } from './cpu'
 import type { ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision'
 /** Visión en el navegador (MediaPipe): las fotos no salen del dispositivo para esto. */
+let gl: boolean | null = null
+/** MediaPipe necesita WebGL2 hasta en modo CPU; sin él se usa LiteRT con los mismos modelos. */
+const noGL = () => !(gl ??= hasWebGL2()) || new URLSearchParams(location.search).has('cpu')
 let fs: Promise<any> | null = null, seg: Promise<ImageSegmenter> | null = null
 const poses: Record<string, Promise<PoseLandmarker>> = {}
 const lib = () => import('@mediapipe/tasks-vision')
@@ -16,8 +20,20 @@ const segmenter = () => seg ??= (async () => { const m = await lib(), F = await 
 export const toPose = (l: { x: number; y: number; visibility?: number }[]): Pose => ({ pts: l.map(p => ({ x: +p.x.toFixed(5), y: +p.y.toFixed(5), v: +(p.visibility ?? 1).toFixed(2) })) })
 
 export async function detectPose(c: HTMLCanvasElement): Promise<Pose> {
-  const r = (await poser('IMAGE')).detect(c), l = r.landmarks[0]; if (!l) throw new Error('No encontré a una persona en la foto. Usa una de cuerpo entero, de frente y con buena luz.')
+  const none = 'No encontré a una persona en la foto. Usa una de cuerpo entero, de frente y con buena luz.'
+  if (noGL()) { const p = await (await import('./lite')).litePose(c); if (!p) throw new Error(none); return p }
+  const l = (await poser('IMAGE')).detect(c).landmarks[0]; if (!l) throw new Error(none)
   return toPose(l)
+}
+export const warm = (): Promise<unknown> => noGL() ? import('./lite') : poser('IMAGE')
+/** Postura continua para el espejo en vivo. */
+export async function videoPose(): Promise<(v: HTMLVideoElement) => Promise<Pose | null>> {
+  if (noGL()) { const { litePose } = await import('./lite'); return v => litePose(v, true) }
+  const P = await poser('VIDEO'); return async v => { const l = P.detectForVideo(v, performance.now()).landmarks[0]; return l ? toPose(l) : null }
+}
+async function segment(c: HTMLCanvasElement): Promise<{ w: number; h: number; a: Float32Array[] }> {
+  if (noGL()) return (await import('./lite')).liteSegment(c)
+  const r = (await segmenter()).segment(c), m = r.confidenceMasks!, o = { w: m[0].width, h: m[0].height, a: m.map(x => x.getAsFloat32Array().slice()) }; r.close(); return o
 }
 /** Avisos concretos sobre la foto para que la medición sea buena. */
 export function checkPose(p: Pose): string[] {
@@ -31,21 +47,19 @@ export function checkPose(p: Pose): string[] {
 }
 /** Máscara: R = cabeza (pelo y rostro), G = piel del cuerpo. */
 export async function bodyMask(src: HTMLCanvasElement, pose?: Pose): Promise<HTMLCanvasElement> {
-  const S = await segmenter()
   // el modelo trabaja a 256 px: se analiza la zona de la cabeza y torso aparte para ganar detalle
-  const run = (c: HTMLCanvasElement) => { const r = S.segment(c), m = r.confidenceMasks!, w = m[0].width, h = m[0].height, a = m.map(x => x.getAsFloat32Array().slice()); r.close(); return { w, h, a } }
   const paint = (q: { w: number; h: number; a: Float32Array[] }) => { const c = canvas(q.w, q.h), g = ctx(c), im = g.createImageData(q.w, q.h); for (let i = 0; i < q.w * q.h; i++) { im.data[i * 4] = Math.min(255, (q.a[1][i] + q.a[3][i]) * 255); im.data[i * 4 + 1] = q.a[2][i] * 255; im.data[i * 4 + 3] = 255 } g.putImageData(im, 0, 0); return c }
   const small = resize(src, 768), out = canvas(small.width, small.height), g = ctx(out); g.imageSmoothingQuality = 'high'
-  g.drawImage(paint(run(small)), 0, 0, out.width, out.height)
+  g.drawImage(paint(await segment(small)), 0, 0, out.width, out.height)
   if (pose) {
     const n = pose.pts[0], sw = Math.abs(pose.pts[11].x - pose.pts[12].x) * src.width, s = Math.min(src.width, sw * 2.2), x = Math.max(0, Math.min(src.width - s, n.x * src.width - s / 2)), y = Math.max(0, n.y * src.height - s * .55), hh = Math.min(s, src.height - y)
-    if (s > 60) { const c = canvas(512, 512 * hh / s); ctx(c).drawImage(src, x, y, s, hh, 0, 0, c.width, c.height); const k = out.width / src.width; g.drawImage(paint(run(c)), x * k, y * k, s * k, hh * k) }
+    if (s > 60) { const c = canvas(512, 512 * hh / s); ctx(c).drawImage(src, x, y, s, hh, 0, 0, c.width, c.height); const k = out.width / src.width; g.drawImage(paint(await segment(c)), x * k, y * k, s * k, hh * k) }
   }
   return out
 }
 /** Tono de piel: mediana Lab de la piel del rostro sin brillos ni sombras. */
 export async function skinTone(src: HTMLCanvasElement, white?: [number, number, number]): Promise<{ tone: Tone; warn: string[] }> {
-  const c = resize(src, 768), r = (await segmenter()).segment(c), m = r.confidenceMasks!, w = m[0].width, h = m[0].height, face = m[3].getAsFloat32Array().slice(), hair = m[1].getAsFloat32Array().slice(); r.close()
+  const c = resize(src, 768), { w, h, a } = await segment(c), face = a[3], hair = a[1]
   const px = ctx(resizeTo(c, w, h)).getImageData(0, 0, w, h).data, G = white ? white.map(v => Math.max(...white) / Math.max(40, v)) : [1, 1, 1]
   const F: Lab[] = [], H: Lab[] = []; let clip = 0
   for (let i = 0; i < w * h; i++) {
